@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build:
     name: Xcode 빌드 (시뮬레이터, 서명 없음)
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
