@@ -19,7 +19,7 @@
     "cap:ios": "npm run build && cap sync ios && cap open ios"
   },
   "dependencies": {
-    "@aparajita/capacitor-biometric-auth": "^7.2.0",
+    "@aparajita/capacitor-biometric-auth": "^8.0.2",
     "@capacitor-community/privacy-screen": "^5.2.1",
     "@capacitor/android": "^6.2.1",
     "@capacitor/app": "^6.0.3",

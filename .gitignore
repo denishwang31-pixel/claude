@@ -5,11 +5,11 @@ dist/
 .env.app
 .env.*.local
 *.local
-# Capacitor 네이티브 프로젝트 (npx cap add 로 생성 — 별도 관리 권장)
-/ios/
-/android/
-# Android 서명 키 — 절대 커밋 금지
+# Capacitor 네이티브 프로젝트(android/, ios/)는 커밋한다(공식 권장 — 권한·딥링크·아이콘 등
+# 네이티브 설정이 들어 있음). 빌드 산출물은 각 폴더의 자체 .gitignore 가 제외한다.
+# Android 서명 키·서명 정보 — 절대 커밋 금지
 *.keystore
 *.jks
+keystore.properties
 .DS_Store
 drizzle/migrations/
