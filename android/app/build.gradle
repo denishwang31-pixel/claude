@@ -1,5 +1,16 @@
 apply plugin: 'com.android.application'
 
+// ── 릴리스 서명 정보 ────────────────────────────────────────────
+// 1) CI: 환경변수(ANDROID_KEYSTORE_FILE/…PASSWORD/ANDROID_KEY_ALIAS/ANDROID_KEY_PASSWORD)
+// 2) 로컬: android/keystore.properties (storeFile/storePassword/keyAlias/keyPassword) — 커밋 금지
+// 둘 다 없으면 릴리스는 서명 없이 빌드된다(디버그 APK 는 항상 자동 디버그 키로 서명).
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file("keystore.properties")
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+def releaseStoreFile = System.getenv("ANDROID_KEYSTORE_FILE") ?: keystoreProps["storeFile"]
+
 android {
     namespace "io.github.denishwang31pixel.budget"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,8 +18,9 @@ android {
         applicationId "io.github.denishwang31pixel.budget"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Play 스토어는 업로드마다 versionCode 증가를 요구 → CI 빌드 번호를 그대로 사용
+        versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())
+        versionName(System.getenv("VERSION_NAME") ?: "1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +28,23 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (releaseStoreFile) {
+                storeFile file(releaseStoreFile)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: keystoreProps["storePassword"]
+                keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: keystoreProps["keyAlias"]
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: keystoreProps["keyPassword"]
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (releaseStoreFile) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

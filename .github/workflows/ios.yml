@@ -1,0 +1,49 @@
+name: iOS 빌드 검증
+
+# iOS 프로젝트가 컴파일되는지 macOS 러너에서 확인한다(서명 없이 시뮬레이터용).
+# 실제 App Store 업로드는 Apple 개발자 계정의 인증서가 필요해 Mac 의 Xcode 에서 진행한다.
+on:
+  push:
+    paths:
+      - "client/**"
+      - "ios/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Xcode 빌드 (시뮬레이터, 서명 없음)
+    runs-on: macos-14
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 웹 빌드
+        run: npx vite build
+
+      - name: 네이티브 동기화 (CocoaPods 설치 포함)
+        run: npx cap sync ios
+
+      - name: Xcode 빌드
+        working-directory: ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+          exit ${PIPESTATUS[0]}
