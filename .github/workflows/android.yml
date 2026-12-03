@@ -32,14 +32,14 @@ jobs:
       VERSION_NAME: 1.0.${{ github.run_number }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -68,7 +68,7 @@ jobs:
           ls -la out
 
       - name: 디버그 APK 업로드
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ourhome-budget-debug-apk
           path: out/*.apk
@@ -93,7 +93,7 @@ jobs:
 
       - name: 릴리스 AAB 업로드
         if: env.HAS_KEYSTORE == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ourhome-budget-release-aab
           path: android/app/build/outputs/bundle/release/*.aab
