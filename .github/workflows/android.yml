@@ -68,7 +68,7 @@ jobs:
           ls -la out
 
       - name: 디버그 APK 업로드
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: ourhome-budget-debug-apk
           path: out/*.apk
@@ -93,7 +93,7 @@ jobs:
 
       - name: 릴리스 AAB 업로드
         if: env.HAS_KEYSTORE == 'true'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: ourhome-budget-release-aab
           path: android/app/build/outputs/bundle/release/*.aab
