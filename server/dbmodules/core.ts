@@ -100,6 +100,12 @@ async function runAutoMigrations(db: ReturnType<typeof drizzle>) {
        role varchar(16) NOT NULL DEFAULT 'member',
        "joinedAt" timestamp NOT NULL DEFAULT NOW()
      )`,
+    // 네이티브 앱 소셜 로그인 일회용 코드(시스템 브라우저 → 앱으로 로그인 넘겨주기, 2분 유효)
+    `CREATE TABLE IF NOT EXISTS app_login_codes (
+       code varchar(64) PRIMARY KEY,
+       "userId" integer NOT NULL,
+       "expiresAt" timestamp NOT NULL
+     )`,
     // 숨긴 계좌(결제수단) — 집계·목록에서 제외할 카드/은행
     `CREATE TABLE IF NOT EXISTS hidden_accounts (
        "userId" integer NOT NULL,

@@ -2,8 +2,46 @@ import { and, eq, sql } from "drizzle-orm";
 import { InsertUser, InsertUserSettings, transactions, userSettings, users } from "../../drizzle/schema";
 import { ENV } from "../_core/env";
 import { getDb } from "./core";
+import { randomBytes } from "crypto";
 
 // ── 사용자 ─────────────────────────────────────────────────────
+
+export async function getUserById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+// ── 네이티브 앱 소셜 로그인 핸드오프 ───────────────────────────
+// 앱의 소셜 로그인은 시스템 브라우저에서 진행되므로 그 브라우저의 세션 쿠키를 앱이 쓸 수 없다.
+// 그래서 로그인 성공 시 2분짜리 일회용 코드를 발급해 딥링크로 앱에 넘기고, 앱이 그 코드를
+// 서버에 제출(app-exchange)하면 앱 쪽 세션이 만들어진다. 코드는 한 번 쓰면 즉시 삭제된다.
+const APP_CODE_TTL_SECONDS = 120;
+
+export async function createAppLoginCode(userId: number): Promise<string> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const code = randomBytes(32).toString("hex");
+  // 만료된 코드 정리(테이블이 커지지 않도록)
+  await db.execute(sql`DELETE FROM app_login_codes WHERE "expiresAt" < NOW()`);
+  await db.execute(sql`
+    INSERT INTO app_login_codes (code, "userId", "expiresAt")
+    VALUES (${code}, ${userId}, NOW() + (${APP_CODE_TTL_SECONDS} || ' seconds')::interval)
+  `);
+  return code;
+}
+
+/** 유효한 코드면 userId 를 반환하고 코드를 소모(삭제)한다. 없거나 만료면 null. */
+export async function consumeAppLoginCode(code: string): Promise<number | null> {
+  const db = await getDb();
+  if (!db || !/^[0-9a-f]{64}$/.test(code)) return null;
+  const rows = (await db.execute(sql`
+    DELETE FROM app_login_codes WHERE code = ${code} AND "expiresAt" >= NOW()
+    RETURNING "userId"
+  `)) as any[];
+  return rows.length > 0 ? Number(rows[0].userId) : null;
+}
 
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) throw new Error("User openId is required for upsert");

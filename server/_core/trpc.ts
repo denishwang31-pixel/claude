@@ -10,6 +10,8 @@ declare module "express-session" {
     // 세션엔 민감 필드가 제거된 SafeUser 만 저장한다.
     user?: SafeUser;
     oauthState?: string;
+    // 네이티브 앱에서 시작한 소셜 로그인인지(끝나면 딥링크로 일회용 코드 전달)
+    oauthApp?: boolean;
   }
 }
 

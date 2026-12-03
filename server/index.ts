@@ -5,7 +5,10 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "./routers";
 import { createContext } from "./_core/trpc";
 import { ENV } from "./_core/env";
-import { upsertUser, getUserByOpenId, getUserByEmail, createEmailUser } from "./db";
+import {
+  upsertUser, getUserByOpenId, getUserByEmail, createEmailUser,
+  getUserById, createAppLoginCode, consumeAppLoginCode,
+} from "./db";
 import { hashPassword, verifyPassword, isValidEmail, MAX_PASSWORD_LENGTH } from "./_core/password";
 import { makeAppleClientSecret, decodeAppleIdToken } from "./_core/appleAuth";
 import { toSafeUser } from "./_core/safeUser";
@@ -117,7 +120,47 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "요청이 너무 많습니다. 잠시 후 다시 시도해주세요." },
 });
-app.use(["/auth/login", "/auth/register"], authLimiter);
+app.use(["/auth/login", "/auth/register", "/auth/app-exchange"], authLimiter);
+
+// ── 헬스 체크 — 앱의 '서버 주소 설정'에서 연결 확인용 ───────────
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true, service: "household-budget" });
+});
+
+// ── 네이티브 앱 소셜 로그인 핸드오프 ───────────────────────────
+// 앱은 소셜 로그인을 시스템 브라우저로 연다(?app=1). 그 브라우저 세션에 '앱에서 시작함'을
+// 표시해 두었다가, 콜백 성공 시 웹 세션 대신 일회용 코드를 딥링크로 앱에 넘긴다.
+app.get(["/auth/kakao", "/auth/google", "/auth/naver", "/auth/apple"], (req, _res, next) => {
+  req.session.oauthApp = req.query.app === "1";
+  next();
+});
+
+/** 소셜 로그인 콜백 마무리: 웹이면 세션 로그인, 앱이면 일회용 코드를 딥링크로 전달. */
+async function finishOAuth(req: express.Request, res: express.Response, user: User | undefined) {
+  if (!user) return res.redirect("/?error=auth_failed");
+  if (req.session.oauthApp) {
+    req.session.oauthApp = undefined;
+    const code = await createAppLoginCode(user.id);
+    return res.redirect(`${ENV.appUrlScheme}://auth?code=${code}`);
+  }
+  await loginSession(req, user);
+  res.redirect(ENV.authSuccessRedirect);
+}
+
+// 앱이 딥링크로 받은 일회용 코드를 제출 → 앱(네이티브 쿠키 저장소) 쪽 세션 생성
+app.post("/auth/app-exchange", async (req, res) => {
+  try {
+    const userId = await consumeAppLoginCode(String(req.body?.code ?? ""));
+    if (!userId) return res.status(401).json({ error: "로그인 코드가 만료되었거나 올바르지 않습니다." });
+    const user = await getUserById(userId);
+    if (!user) return res.status(401).json({ error: "사용자를 찾을 수 없습니다." });
+    await loginSession(req, user);
+    res.json({ success: true });
+  } catch (err) {
+    console.error("[Auth] app-exchange error:", err);
+    res.status(500).json({ error: "로그인 처리에 실패했습니다." });
+  }
+});
 
 // ── 개발용 자동 로그인 ─────────────────────────────────────────
 if (!ENV.isProd && ENV.devAutoLogin) {
@@ -190,9 +233,7 @@ app.get("/auth/kakao/callback", async (req, res) => {
 
     await upsertUser({ openId, name, email, loginMethod: "kakao", lastSignedIn: new Date() });
     const user = await getUserByOpenId(openId);
-    if (user) await loginSession(req, user);
-
-    res.redirect(ENV.authSuccessRedirect);
+    await finishOAuth(req, res, user);
   } catch (err) {
     console.error("[Auth] Kakao callback error:", err);
     res.redirect("/?error=auth_failed");
@@ -286,9 +327,7 @@ app.get("/auth/google/callback", async (req, res) => {
     const openId = `google:${g.id}`;
     await upsertUser({ openId, name: g.name ?? null, email: g.email ?? null, loginMethod: "google", lastSignedIn: new Date() });
     const user = await getUserByOpenId(openId);
-    if (user) await loginSession(req, user);
-
-    res.redirect(ENV.authSuccessRedirect);
+    await finishOAuth(req, res, user);
   } catch (err) {
     console.error("[Auth] Google callback error:", err);
     res.redirect("/?error=auth_failed");
@@ -335,9 +374,7 @@ app.get("/auth/naver/callback", async (req, res) => {
     const openId = `naver:${r.id}`;
     await upsertUser({ openId, name: r.name ?? r.nickname ?? null, email: r.email ?? null, loginMethod: "naver", lastSignedIn: new Date() });
     const user = await getUserByOpenId(openId);
-    if (user) await loginSession(req, user);
-
-    res.redirect(ENV.authSuccessRedirect);
+    await finishOAuth(req, res, user);
   } catch (err) {
     console.error("[Auth] Naver callback error:", err);
     res.redirect("/?error=auth_failed");
@@ -407,9 +444,7 @@ app.post("/auth/apple/callback", async (req, res) => {
     if (claims.email) upsert.email = claims.email;
     await upsertUser(upsert);
     const user = await getUserByOpenId(openId);
-    if (user) await loginSession(req, user);
-
-    res.redirect(ENV.authSuccessRedirect);
+    await finishOAuth(req, res, user);
   } catch (err) {
     console.error("[Auth] Apple callback error:", err);
     res.redirect("/?error=auth_failed");

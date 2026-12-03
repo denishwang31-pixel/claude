@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { trpc, apiUrl } from "../lib/trpc";
+import { Capacitor } from "@capacitor/core";
+import { trpc, apiUrl, getApiBase, getSavedServerUrl, setSavedServerUrl, needsServerUrl } from "../lib/trpc";
 import { toast } from "sonner";
 
 type Mode = "login" | "register";
@@ -18,10 +19,37 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
+  // 앱(네이티브)에서 서버 주소가 아직 없으면 설정 패널을 먼저 펼쳐 보여준다.
+  const [showServer, setShowServer] = useState(needsServerUrl());
+  const [serverInput, setServerInput] = useState(getSavedServerUrl() || getApiBase());
+  const [checking, setChecking] = useState(false);
+
+  async function saveServer() {
+    const url = serverInput.trim().replace(/\/+$/, "");
+    if (!/^https?:\/\/.+/.test(url)) return toast.error("https:// 로 시작하는 서버 주소를 입력하세요.");
+    setChecking(true);
+    try {
+      const res = await fetch(`${url}/api/health`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) throw new Error("bad");
+      setSavedServerUrl(url);
+      setShowServer(false);
+      toast.success("서버에 연결되었습니다.");
+      await utils.budget.me.invalidate();
+    } catch {
+      toast.error("서버에 연결할 수 없습니다. 주소를 확인하세요.");
+    } finally {
+      setChecking(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
+    if (needsServerUrl()) {
+      setShowServer(true);
+      return toast.error("먼저 서버 주소를 설정하세요.");
+    }
     setLoading(true);
     try {
       const res = await fetch(apiUrl(`/auth/${mode}`), {
@@ -46,8 +74,18 @@ export default function Login() {
     }
   }
 
-  function social(id: string) {
-    // 소셜 로그인은 서버가 제공자로 리다이렉트하므로 전체 페이지 이동으로 처리
+  async function social(id: string) {
+    if (needsServerUrl()) {
+      setShowServer(true);
+      return toast.error("먼저 서버 주소를 설정하세요.");
+    }
+    if (Capacitor.isNativePlatform()) {
+      // 앱: 시스템 브라우저로 로그인 → 끝나면 딥링크(일회용 코드)로 앱에 복귀 (AppUrlListener)
+      const { Browser } = await import("@capacitor/browser");
+      await Browser.open({ url: apiUrl(`/auth/${id}?app=1`) });
+      return;
+    }
+    // 웹: 서버가 제공자로 리다이렉트하므로 전체 페이지 이동
     window.location.href = apiUrl(`/auth/${id}`);
   }
 
@@ -124,6 +162,52 @@ export default function Login() {
               {s.label}
             </button>
           ))}
+        </div>
+
+        {/* 서버 주소 설정 — 앱(APK)은 재빌드 없이 여기서 서버를 지정한다 */}
+        <div className="mt-6 pt-4 border-t border-cream-100">
+          {!showServer ? (
+            <button
+              onClick={() => setShowServer(true)}
+              className="w-full text-xs text-cream-400 hover:text-cream-600"
+            >
+              ⚙️ 서버 설정 {getApiBase() ? `(${getApiBase().replace(/^https?:\/\//, "")})` : ""}
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-cream-700">서버 주소</div>
+              <p className="text-xs text-cream-500">
+                배포한 가계부 서버 주소를 입력하세요. (예: https://my-budget.onrender.com)
+              </p>
+              <input
+                type="url"
+                inputMode="url"
+                autoCapitalize="off"
+                autoCorrect="off"
+                placeholder="https://"
+                value={serverInput}
+                onChange={(e) => setServerInput(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-cream-200 text-sm focus:outline-none focus:ring-2 focus:ring-cream-400"
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={saveServer}
+                  disabled={checking}
+                  className="flex-1 py-2 rounded-lg bg-cream-700 text-white text-sm font-semibold hover:bg-cream-800 disabled:opacity-60"
+                >
+                  {checking ? "연결 확인 중…" : "연결 확인 후 저장"}
+                </button>
+                {!needsServerUrl() && (
+                  <button
+                    onClick={() => setShowServer(false)}
+                    className="px-3 py-2 rounded-lg border border-cream-200 text-sm text-cream-600"
+                  >
+                    닫기
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

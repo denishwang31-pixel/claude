@@ -17,8 +17,11 @@ export const ENV = {
   appleKeyId: process.env.APPLE_KEY_ID ?? "",
   applePrivateKey: process.env.APPLE_PRIVATE_KEY ?? "",
   appleRedirectUri: process.env.APPLE_REDIRECT_URI ?? "http://localhost:3001/auth/apple/callback",
-  // 로그인 성공 후 이동할 곳(웹은 "/", 앱은 딥링크 스킴으로 바꿀 수 있음)
+  // 로그인 성공 후 이동할 곳(웹 로그인용)
   authSuccessRedirect: process.env.AUTH_SUCCESS_REDIRECT ?? "/",
+  // 네이티브 앱 딥링크 스킴 — 앱에서 시작한 소셜 로그인은 끝나면 `<scheme>://auth?code=…`로
+  // 앱에 돌아온다. android/ios 프로젝트의 URL 스킴 설정과 반드시 같아야 한다.
+  appUrlScheme: process.env.APP_URL_SCHEME ?? "ourhomebudget",
   devAutoLogin: process.env.DEV_AUTO_LOGIN === "true",
   isProd: process.env.NODE_ENV === "production",
   // 앱/웹에서 이 서버로 붙는 것을 허용할 출처 목록(쉼표 구분).
