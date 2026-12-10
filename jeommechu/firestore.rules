@@ -1,0 +1,49 @@
+rules_version = '2';
+
+// 점메추리알 — Firestore 보안 규칙
+//
+// 지키는 것
+//   1. 팀 코드를 아는 사람만 그 팀을 읽는다. 팀 목록을 훑을 수는 없다(list 금지).
+//   2. 각자 자기 문서(teams/{코드}/people/{내 uid})에만 쓴다. 남의 표·제보는 못 고친다.
+//   3. 문서 칸과 크기를 제한한다. 앱이 아닌 곳에서 큰 글을 밀어 넣지 못하게.
+//
+// ⚠️ Firebase 콘솔 → Authentication → 로그인 방법 → "익명"을 켜야 한다.
+//    꺼져 있으면 앱의 팀 기능이 "연결하지 못했어요"만 띄운다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    match /teams/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && code.matches('^[2-9A-HJKMNP-Z]{6}$')
+        && request.resource.data.keys().hasOnly(['createdAt', 'by'])
+        && request.resource.data.by == request.auth.uid;
+      allow update, delete: if false;
+
+      match /people/{uid} {
+        allow read: if signedIn();
+        allow delete: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn()
+          && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/teams/$(code))
+          && validPerson(request.resource.data);
+      }
+    }
+
+    function validPerson(d) {
+      return d.keys().hasOnly(['name', 'day', 'prop', 'picks', 'reasons', 'rnods', 'rv', 'updatedAt'])
+        && d.name is string && d.name.size() <= 20
+        && d.day is string && d.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (d.prop == null || (d.prop is map && d.prop.keys().hasOnly(['menu', 'kind', 'text', 't'])
+              && d.prop.menu is string && d.prop.menu.size() <= 20
+              && (!('text' in d.prop) || (d.prop.text is string && d.prop.text.size() <= 80))))
+        && d.picks is map && d.picks.size() <= 100
+        && d.reasons is list && d.reasons.size() <= 12
+        && d.rnods is map && d.rnods.size() <= 300
+        && d.rv is map && d.rv.size() <= 300;
+    }
+  }
+}

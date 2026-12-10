@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "점메추리알",
+    "slug": "jeommechu",
+    "scheme": "jeommechu",
+    "version": "1.0.0",
+    "platforms": ["android", "ios", "web"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "backgroundColor": "#F5F0E4",
+    "primaryColor": "#FFC21A",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.donghyun.jeommechu",
+      "versionCode": 1,
+      "permissions": ["VIBRATE"],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFC21A"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "ios": {
+      "bundleIdentifier": "com.donghyun.jeommechu",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#F5F0E4",
+          "dark": { "image": "./assets/splash-icon.png", "backgroundColor": "#1D1610" }
+        }
+      ]
+    ],
+    "owner": "denis-hwang",
+    "runtimeVersion": { "policy": "appVersion" },
+    "extra": {}
+  }
+}

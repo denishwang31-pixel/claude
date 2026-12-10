@@ -1,0 +1,158 @@
+/* 추천 엔진·집계 검사. 실행: npm test
+   src/engine.js 와 src/data.js 는 React Native 를 import 하지 않으므로 node 에서 그대로 돈다. */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { MENUS, MENU, QUESTIONS, CTXR } from '../src/data.js';
+import * as E from '../src/engine.js';
+
+let n = 0;
+const t = (name, fn) => { fn(); n++; console.log(`  ✓ ${name}`); };
+const fixed = (v) => () => v;
+const at = (s) => new Date(s);
+const noCtx = { w: null, pay: false, fri: false };
+
+console.log('데이터');
+t('메뉴마다 점수표·이유·디저트가 빠짐없다', () => {
+  for (const m of MENUS) {
+    assert.equal(m.m.length, 4, m.id); assert.equal(m.s.length, 4, m.id); assert.equal(m.c.length, 3, m.id);
+    for (const k of ['boss', 'client', 'empty', 'peace', 'any']) assert.ok(m.r[k] && m.r[k].length > 5, `${m.id}.${k}`);
+    assert.equal(m.d.length, 2, m.id);
+  }
+  assert.equal(new Set(MENUS.map((m) => m.id)).size, MENUS.length, '메뉴 id 중복');
+});
+t('질문 답이 엔진 색인표에 모두 있다', () => {
+  const idx = { mental: ['boss', 'client', 'empty', 'peace'], stomach: ['heavy', 'clean', 'soup', 'quick'], companion: ['solo', 'buddies', 'team'] };
+  for (const q of QUESTIONS) assert.deepEqual(q.opts.map((o) => o[0]), idx[q.key]);
+});
+
+console.log('추천');
+t('해장 답이면 국물 메뉴가 나온다', () => {
+  const { menu } = E.pick({ ans: { mental: 'empty', stomach: 'soup', companion: 'solo' }, cx: noCtx, seen: [], rand: fixed(0) });
+  assert.ok(menu.s[2] >= 3, menu.id);
+});
+t('관리 답이면 포케가 나온다', () => {
+  const { menu } = E.pick({ ans: { mental: 'peace', stomach: 'clean', companion: 'solo' }, cx: noCtx, seen: [], rand: fixed(0) });
+  assert.equal(menu.id, 'poke');
+});
+t('다시 굴리면 본 메뉴는 안 나온다', () => {
+  const ans = { mental: 'boss', stomach: 'heavy', companion: 'buddies' };
+  const seen = [];
+  for (let i = 0; i < MENUS.length; i++) {
+    const { menu } = E.pick({ ans, cx: noCtx, seen, rand: Math.random });
+    assert.ok(!seen.includes(menu.id), `${i}번째에 ${menu.id} 중복`); seen.push(menu.id);
+  }
+  const again = E.pick({ ans, cx: noCtx, seen, currentId: seen.at(-1), rand: Math.random });
+  assert.ok(again.resetSeen); assert.notEqual(again.menu.id, seen.at(-1), '한 바퀴 돈 뒤 직전 메뉴가 바로 또 나오면 안 된다');
+});
+t('최근에 먹은 메뉴는 뒤로 밀린다', () => {
+  const ans = { mental: 'peace', stomach: 'clean', companion: 'solo' };
+  const { menu } = E.pick({ ans, cx: noCtx, seen: [], recentIds: ['poke'], rand: fixed(0) });
+  assert.notEqual(menu.id, 'poke');
+});
+t('비 오는 날엔 국물 가산점, 폭염엔 감점', () => {
+  const ans = { mental: 'boss', stomach: 'heavy', companion: 'team' };
+  const dry = E.scoreMenu(MENU.haejang, ans, noCtx, [], fixed(0));
+  assert.equal(E.scoreMenu(MENU.haejang, ans, { ...noCtx, w: 'rain' }, [], fixed(0)), dry + 2.5);
+  assert.ok(E.scoreMenu(MENU.sundae, ans, { ...noCtx, w: 'heat' }, [], fixed(0)) < E.scoreMenu(MENU.sundae, ans, noCtx, [], fixed(0)));
+});
+
+console.log('오늘 상황');
+t('날씨는 고른 날만 유효하다', () => {
+  const now = at('2026-12-10T12:00:00');
+  assert.equal(E.ctxFrom({ weather: { day: '2026-12-10', v: 'rain' }, payday: 25, now }).w, 'rain');
+  assert.equal(E.ctxFrom({ weather: { day: '2026-12-09', v: 'rain' }, payday: 25, now }).w, null);
+});
+t('월급날·금요일 판정', () => {
+  const c = E.ctxFrom({ weather: null, payday: 25, now: at('2026-12-25T12:00:00') });
+  assert.ok(c.pay); assert.ok(c.fri, '2026-12-25 는 금요일');
+  assert.ok(!E.ctxFrom({ weather: null, payday: 0, now: at('2026-12-25T12:00:00') }).pay, '월급날 끔');
+});
+
+console.log('이유');
+t('기본 → 억지임 → 상황 이유 순서', () => {
+  const ans = { mental: 'client', stomach: 'soup', companion: 'solo' };
+  const cx = { ...noCtx, w: 'rain' };
+  assert.equal(E.reasonText({ menu: MENU.haejang, ans, alt: false, cx }), MENU.haejang.r.client);
+  assert.equal(E.reasonText({ menu: MENU.haejang, ans, alt: true, cx }), CTXR.rain);
+  assert.equal(E.reasonText({ menu: MENU.haejang, ans, alt: true, cx: noCtx }), MENU.haejang.r.any);
+  assert.equal(E.reasonText({ menu: MENU.haejang, ans, alt: false, custom: '제보 이유니까', cx }), '제보 이유니까');
+  assert.equal(E.reasonKind({ menu: MENU.haejang, ans, alt: false, custom: '제보', cx }), null, '제보 이유는 성적표에 안 들어간다');
+});
+t('성적표 키로 이유를 되찾는다', () => {
+  assert.equal(E.reasonByKey('mala:boss').text, MENU.mala.r.boss);
+  assert.equal(E.reasonByKey('mala:rain').text, CTXR.rain);
+  assert.equal(E.reasonByKey('nope:boss'), null);
+  assert.equal(E.reasonByKey('mala:zzz'), null);
+});
+
+console.log('팀 집계');
+const today = '2026-12-10';
+const people = {
+  a: { name: '민제', day: today, prop: { menu: 'jeyuk', kind: 'empty', t: 1 }, picks: {}, reasons: [{ id: 'r1', menu: 'mala', text: '국물이 빨개야 얼굴 빨간 게 티가 안 나니까.' }], rnods: { r1: 1 }, rv: { 'mala:boss': 'nope' } },
+  b: { name: '혜진', day: today, prop: { menu: 'mala', kind: 'boss', t: 2 }, picks: { a: 'nod' }, reasons: [], rnods: { r1: 1 }, rv: { 'mala:boss': 'nope', 'haejang:rain': 'nod' } },
+  c: { day: today, prop: null, picks: { a: 'nod', b: 'nope' }, rv: { 'mala:boss': 'nod' } },
+  old: { day: '2026-12-09', prop: { menu: 'burger', kind: 'any', t: 0 }, picks: { a: 'nope', b: 'nope' } },
+  junk: { day: today, prop: { menu: 'does-not-exist' }, picks: 'x', reasons: 'x', rv: { 'x:y': 'nod', 'mala:boss': 'maybe' } },
+};
+t('안건 집계: 오늘 것만, 끄덕−반박 순', () => {
+  const p = E.proposals(people, today);
+  assert.deepEqual(p.map((x) => [x.id, x.nod, x.nope]), [['a', 2, 0], ['b', 0, 1]]);
+  assert.equal(E.propReason(p[0].prop), MENU.jeyuk.r.empty);
+});
+t('제보 이유: 끄덕 수를 센다', () => {
+  const c = E.crowdReasons(people, 'mala');
+  assert.equal(c.length, 1); assert.equal(c[0].nods, 2); assert.equal(c[0].by, 'a');
+  assert.equal(E.crowdReasons(people, 'poke').length, 0);
+});
+t('성적표: 억지 비율 높은 순, 이상한 값은 버린다', () => {
+  const r = E.scoreRows(people);
+  assert.deepEqual(r.map((x) => [x.key, x.nod, x.nope]), [['mala:boss', 1, 2], ['haejang:rain', 1, 0]]);
+});
+t('내 문서는 날이 바뀌면 안건·투표만 비운다', () => {
+  const d = E.normalizeMine({ ...people.old, reasons: [{ id: 'q' }], rv: { 'mala:boss': 'nod' } }, today);
+  assert.equal(d.prop, null); assert.deepEqual(d.picks, {});
+  assert.equal(d.reasons.length, 1); assert.deepEqual(d.rv, { 'mala:boss': 'nod' });
+  assert.deepEqual(E.normalizeMine(undefined, today), { day: today, prop: null, picks: {}, reasons: [], rnods: {}, rv: {} });
+});
+
+console.log('주간 리포트');
+t('이번 주(월요일부터)만 센다', () => {
+  const now = at('2026-12-10T12:00:00'); // 목요일
+  const log = [
+    { id: 'mala', m: 'boss', t: at('2026-12-07T12:00:00').getTime() },   // 월
+    { id: 'mala', m: 'boss', t: at('2026-12-09T12:00:00').getTime() },
+    { id: 'poke', m: 'peace', t: at('2026-12-10T12:00:00').getTime() },
+    { id: 'burger', m: 'client', t: at('2026-12-06T12:00:00').getTime() }, // 지난주 일요일
+    { id: 'gone', m: 'boss', t: now.getTime() },
+  ];
+  const r = E.weekReport(log, now);
+  assert.equal(r.count, 3);
+  assert.equal(r.verdict, '이번 주의 주범은 팀장입니다.');
+  assert.match(r.range, /^12\.7 – 12\.13/);
+  assert.ok(r.text.includes('마라탕 & 꿔바로우 2회'));
+});
+
+console.log('팀 코드');
+t('만든 코드는 늘 검사를 통과하고, 헷갈리는 글자는 막는다', () => {
+  for (let i = 0; i < 200; i++) { const c = E.makeTeamCode(); assert.equal(E.cleanTeamCode(c), c); assert.match(c, /^[2-9A-HJKMNP-Z]{6}$/); }
+  assert.equal(E.cleanTeamCode('ab c23d'), 'ABC23D', '소문자·띄어쓰기는 받아 준다');
+  assert.equal(E.cleanTeamCode('ABC23'), null, '5자리');
+  assert.equal(E.cleanTeamCode(' k7m-p2q '), 'K7MP2Q');
+  assert.equal(E.cleanTeamCode('O0I1L2'), null);
+});
+t('보안 규칙의 팀 코드 검사가 앱이 만드는 글자와 같다', () => {
+  const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  const m = rules.match(/code\.matches\('(\^\[[^\]]+\]\{6\}\$)'\)/);
+  assert.ok(m, '규칙에서 팀 코드 정규식을 못 찾음');
+  const re = new RegExp(m[1]);
+  for (const ch of E.CODE_ALPHABET) assert.ok(re.test(ch.repeat(6)), `규칙이 ${ch} 를 막는다`);
+  for (const ch of '01ILO') assert.ok(!re.test(ch.repeat(6)), `규칙이 ${ch} 를 받는다`);
+});
+
+console.log('공유');
+t('지도 링크는 근무지+검색어를 인코딩한다', () => {
+  const l = E.mapLinks('성수역', '마라탕');
+  assert.equal(l.kakao, 'https://map.kakao.com/link/search/%EC%84%B1%EC%88%98%EC%97%AD%20%EB%A7%88%EB%9D%BC%ED%83%95');
+});
+
+console.log(`\n통과 ${n}개`);

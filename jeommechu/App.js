@@ -1,0 +1,330 @@
+/* ============================================================
+   점메추리알 — 앱 본체
+
+   화면: 홈 → 문답(3) → 룰렛 → 처방전
+   시트: 근무지 · 단톡방에 쏘기 · 팀 투표 · 주간 리포트 · 이유 성적표 · 설정
+
+   기록이 어디에 남는가
+     이 휴대폰(AsyncStorage)  근무지, 월급날, 날씨, 끄덕 기록, 주간 리포트 — src/store.js
+     팀 서버(Firestore)        안건, 투표, 제보, 이유 판정 — src/team.js
+   ============================================================ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, BackHandler, Linking, Pressable, Share, Text, View, useColorScheme } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
+import { useFonts, Jua_400Regular } from '@expo-google-fonts/jua';
+
+import Home from './src/screens/Home.js';
+import Survey from './src/screens/Survey.js';
+import Roll from './src/screens/Roll.js';
+import Result from './src/screens/Result.js';
+import { LocationSheet, ScoreSheet, SettingsSheet, ShareSheet, TeamSheet, WeekSheet } from './src/sheets.js';
+import { DARK, LIGHT, ThemeCtx, buzz, setHaptics } from './src/ui.js';
+import { DEFAULTS, clearPrefs, loadPrefs, savePrefs } from './src/store.js';
+import { PAYDAY_OPTIONS } from './src/data.js';
+import {
+  cleanTeamCode, crowdReasons, ctxFrom, dayKey, makeTeamCode, normalizeMine, pick, proposals,
+  reasonKind, reasonText, scoreRows, shareText, slipFields, weekLog, weekReport,
+} from './src/engine.js';
+import * as Team from './src/team.js';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+export default function App() {
+  const scheme = useColorScheme();
+  const theme = scheme === 'dark' ? DARK : LIGHT;
+  const [fontsLoaded] = useFonts({ Jua_400Regular });
+  const [prefs, setPrefs] = useState(null);
+
+  useEffect(() => { loadPrefs().then((p) => { setPrefs(p); setHaptics(p.haptics); }); }, []);
+  useEffect(() => { if (fontsLoaded && prefs) SplashScreen.hideAsync().catch(() => {}); }, [fontsLoaded, prefs]);
+  if (!fontsLoaded || !prefs) return null;
+
+  return (
+    <SafeAreaProvider>
+      <ThemeCtx.Provider value={theme}>
+        <StatusBar style={theme.dark ? 'light' : 'dark'} />
+        <Main initialPrefs={prefs} />
+      </ThemeCtx.Provider>
+    </SafeAreaProvider>
+  );
+}
+
+function Main({ initialPrefs }) {
+  const t = React.useContext(ThemeCtx);
+  const [prefs, setPrefsState] = useState(initialPrefs);
+  const setPrefs = useCallback((fn) => setPrefsState((p) => { const n = typeof fn === 'function' ? fn(p) : fn; savePrefs(n); return n; }), []);
+
+  const [screen, setScreen] = useState('home');
+  const [step, setStep] = useState(0);
+  const [ans, setAnsState] = useState({ mental: null, stomach: null, companion: null });
+  const ansRef = useRef(ans);
+  const setAns = (a) => { ansRef.current = a; setAnsState(a); };
+  const [rollKey, setRollKey] = useState(0);
+  const seen = useRef([]);
+  const [res, setRes] = useState(null); // { menu, alt, custom, nodded, posted, issuedAt }
+  const [sheet, setSheet] = useState(null);
+  const [inviteCode, setInviteCode] = useState('');
+
+  /* ---------- 토스트 ---------- */
+  const [toastMsg, setToastMsg] = useState('');
+  const toastA = useRef(new Animated.Value(0)).current;
+  const toastT = useRef(null);
+  const toast = useCallback((msg) => {
+    setToastMsg(msg);
+    Animated.timing(toastA, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+    clearTimeout(toastT.current);
+    toastT.current = setTimeout(() => Animated.timing(toastA, { toValue: 0, duration: 220, useNativeDriver: true }).start(), 2200);
+  }, []);
+
+  /* ---------- 오늘 상황 ---------- */
+  const now = new Date();
+  const cx = ctxFrom({ weather: prefs.weather, payday: prefs.payday, now });
+
+  /* ---------- 팀 ---------- */
+  const [team, setTeam] = useState({ code: prefs.team, uid: null, people: {}, status: prefs.team ? 'loading' : 'idle', busy: false });
+  const writeQ = useRef(Promise.resolve());
+  const teamRef = useRef(team);
+  teamRef.current = team;
+
+  useEffect(() => {
+    if (!Team.teamAvailable || !team.code) return;
+    let un = () => {}, alive = true;
+    setTeam((s) => ({ ...s, status: 'loading' }));
+    Team.ensureUser().then((uid) => {
+      if (!alive) return;
+      setTeam((s) => ({ ...s, uid }));
+      un = Team.watchPeople(team.code,
+        (people) => setTeam((s) => ({ ...s, people, status: 'on' })),
+        () => setTeam((s) => ({ ...s, status: 'error' })));
+    }).catch(() => alive && setTeam((s) => ({ ...s, status: 'error' })));
+    return () => { alive = false; un(); };
+  }, [team.code]);
+
+  const saveMine = useCallback((mutate, okMsg, quiet) => {
+    if (!Team.teamAvailable || !team.code || !team.uid || team.status !== 'on') {
+      if (!quiet) toast(team.code ? '팀 데이터에 연결 중이에요. 잠시 뒤 다시 눌러주세요.' : '먼저 팀 투표에서 팀을 만들거나 참가하세요.');
+      return;
+    }
+    const { code, uid } = team;
+    const name = prefs.name;
+    writeQ.current = writeQ.current.then(async () => {
+      // 줄 선 쓰기마다 그 순간의 최신 내 문서에서 시작한다(앞선 쓰기가 반영된 상태).
+      const next = normalizeMine(teamRef.current.people[uid], dayKey(new Date()));
+      next.name = name || next.name || '';
+      mutate(next);
+      teamRef.current = { ...teamRef.current, people: { ...teamRef.current.people, [uid]: next } };
+      setTeam((s) => ({ ...s, people: { ...s.people, [uid]: next } }));
+      await Team.saveMine(code, uid, next);
+      if (okMsg) toast(okMsg);
+    }).catch(() => { if (!quiet) toast('저장하지 못했어요. 인터넷 연결을 확인해 주세요.'); });
+  }, [team.code, team.uid, team.status, prefs.name]);
+
+  const today = dayKey(now);
+  const mine = team.uid ? normalizeMine(team.people[team.uid], today) : null;
+  const props = useMemo(() => proposals(team.people, today), [team.people, today]);
+  const rows = useMemo(() => scoreRows(team.people), [team.people]);
+
+  /* ---------- 초대 링크 jeommechu://team/ABC123 ---------- */
+  useEffect(() => {
+    const handle = (url) => {
+      const m = url && String(url).match(/team\/([A-Za-z0-9]{6})/);
+      const code = m && cleanTeamCode(m[1]);
+      if (code) { setInviteCode(code); setSheet('team'); }
+    };
+    Linking.getInitialURL().then(handle).catch(() => {});
+    const sub = Linking.addEventListener('url', (e) => handle(e.url));
+    return () => sub.remove();
+  }, []);
+
+  /* ---------- 흐름 ---------- */
+  const startSurvey = () => { seen.current = []; setAns({ mental: null, stomach: null, companion: null }); setStep(0); setScreen('survey'); };
+  const quick = () => { seen.current = []; setAns({ mental: 'random', stomach: 'random', companion: 'random' }); roll(); };
+  const roll = () => { setRollKey((k) => k + 1); setScreen('roll'); };
+  const onPick = (key, val) => {
+    setAns({ ...ansRef.current, [key]: val });
+    if (step < 2) setStep(step + 1); else roll();
+  };
+  const finishRoll = () => {
+    const recentIds = (prefs.hist || []).filter((h) => Date.now() - h.t < 36 * 3600 * 1000).map((h) => h.id);
+    const { menu, resetSeen } = pick({ ans: ansRef.current, cx, seen: seen.current, recentIds, currentId: res && res.menu.id });
+    seen.current = resetSeen ? [menu.id] : [...seen.current, menu.id];
+    setRes({ menu, alt: false, custom: null, nodded: false, posted: false, issuedAt: new Date() });
+    setScreen('result');
+  };
+
+  const back = useCallback(() => {
+    if (screen === 'survey' && step > 0) { setStep(step - 1); return true; }
+    if (screen !== 'home') { setScreen('home'); return true; }
+    return false;
+  }, [screen, step]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', back);
+    return () => sub.remove();
+  }, [back]);
+
+  /* ---------- 처방전 ---------- */
+  const view = res ? (() => {
+    const args = { menu: res.menu, ans, alt: res.alt, custom: res.custom, cx };
+    const reason = reasonText(args);
+    return {
+      ...res, reason, kind: reasonKind(args),
+      f: slipFields({ menu: res.menu, ans, cx, now: res.issuedAt }),
+      label: res.custom ? '사유 (제보)' : res.alt ? '사유 (재심)' : '사유',
+      nopeLabel: res.custom ? '기본 이유로' : (res.alt || ans.mental === 'random') ? '그래도 억지임' : '억지임, 이유 다시',
+    };
+  })() : null;
+
+  const judge = (v) => {
+    if (!view || !view.kind) return;
+    const key = `${view.menu.id}:${view.kind}`;
+    saveMine((d) => { d.rv[key] = v; }, null, true);
+  };
+  const nod = () => {
+    buzz('success');
+    judge('nod');
+    setRes((r) => ({ ...r, nodded: true }));
+    setPrefs((p) => ({
+      ...p, nods: (p.nods || 0) + 1,
+      hist: [...(p.hist || []), { id: res.menu.id, t: Date.now() }].slice(-7),
+      log: [...(p.log || []), { id: res.menu.id, m: ans.mental, t: Date.now() }].slice(-60),
+    }));
+    toast('납득 완료. 이제 팀원들만 설득하면 됩니다.');
+  };
+  const nope = () => {
+    if (res.custom) { setRes((r) => ({ ...r, custom: null })); return; }
+    judge('nope');
+    if (!res.alt && ans.mental !== 'random') { setRes((r) => ({ ...r, alt: true })); toast('이유를 다시 써왔습니다.'); }
+    else roll();
+  };
+  const post = () => {
+    const prop = { menu: view.menu.id, kind: view.kind || 'any', t: Date.now() };
+    if (view.custom) prop.text = view.custom;
+    saveMine((d) => { d.prop = prop; }, '팀 투표에 올렸습니다.');
+    setRes((r) => ({ ...r, posted: true }));
+  };
+  const crowd = view && team.status === 'on'
+    ? crowdReasons(team.people, view.menu.id).map((c) => ({ ...c, mine: !!(mine && mine.rnods[c.id]) }))
+    : [];
+  const report = (text) => {
+    const s = String(text || '').trim().slice(0, 60);
+    if (s.length < 4) { toast('이유를 조금만 더 길게 써주세요.'); return false; }
+    const menu = view.menu.id;
+    saveMine((d) => { d.reasons = [...d.reasons, { id: `${team.uid}_${Date.now().toString(36)}`, menu, text: s, t: Date.now() }].slice(-12); }, '이유를 제보했습니다.');
+    return true;
+  };
+
+  /* ---------- 팀 시트 동작 ---------- */
+  const needName = () => { toast('팀원에게 보일 닉네임을 먼저 적어주세요.'); };
+  const createTeam = async () => {
+    setTeam((s) => ({ ...s, busy: true }));
+    try {
+      for (let i = 0; i < 4; i++) {
+        const code = makeTeamCode();
+        const r = await Team.createTeam(code);
+        if (r.ok) { setPrefs((p) => ({ ...p, team: code })); setTeam((s) => ({ ...s, code, people: {}, busy: false })); toast('팀을 만들었어요. 초대 보내기로 팀원을 부르세요.'); return; }
+      }
+      throw new Error('taken');
+    } catch (e) {
+      setTeam((s) => ({ ...s, busy: false })); toast('팀을 만들지 못했어요. 인터넷 연결을 확인해 주세요.');
+    }
+  };
+  const joinTeam = async (input) => {
+    const code = cleanTeamCode(input);
+    if (!code) { toast('코드 6자리를 확인해 주세요.'); return; }
+    setTeam((s) => ({ ...s, busy: true }));
+    try {
+      if (!(await Team.teamExists(code))) { setTeam((s) => ({ ...s, busy: false })); toast('그런 팀 코드가 없어요.'); return; }
+      setPrefs((p) => ({ ...p, team: code })); setTeam((s) => ({ ...s, code, people: {}, busy: false })); setInviteCode('');
+      toast('팀에 들어왔어요.');
+    } catch (e) { setTeam((s) => ({ ...s, busy: false })); toast('참가하지 못했어요. 인터넷 연결을 확인해 주세요.'); }
+  };
+  const leaveTeam = async () => {
+    try { if (team.uid) await Team.leaveTeam(team.code, team.uid); } catch (e) { /* 오프라인이면 문서만 남는다 */ }
+    setPrefs((p) => ({ ...p, team: null })); setTeam({ code: null, uid: null, people: {}, status: 'idle', busy: false });
+    toast('팀에서 나왔습니다.');
+  };
+  const invite = () => Share.share({ message: `점메추리알 우리 팀 코드: ${team.code}\n앱에서 [팀 투표 → 코드로 참가]에 넣으세요.\njeommechu://team/${team.code}` }).catch(() => {});
+
+  const deleteAll = async () => {
+    try { await Team.deleteAccount(team.code); } catch (e) { /* 팀 기능 꺼짐 */ }
+    await clearPrefs();
+    setPrefs({ ...DEFAULTS }); setTeam({ code: null, uid: null, people: {}, status: 'idle', busy: false });
+    setSheet(null); setScreen('home'); toast('모두 지웠습니다.');
+  };
+
+  const teamLabel = !Team.teamAvailable ? '곧 열림' : !team.code ? '팀 만들기' : team.status !== 'on' ? '연결 중' : props.length ? `안건 ${props.length}개` : '안건 없음';
+  const scoreLabel = !team.code ? '팀 전용' : `판정 ${rows.reduce((n, r) => n + r.nod + r.nope, 0)}건`;
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={['top', 'left', 'right', 'bottom']}>
+      {/* 상단 바 */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
+        {screen !== 'home' ? <IconBtn label="뒤로" glyph="‹" onPress={back} big /> : null}
+        <Pressable onPress={() => setSheet('loc')} accessibilityRole="button" accessibilityLabel="근무 지역 바꾸기"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: t.line, backgroundColor: t.paper, flexShrink: 1 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.red }} />
+          <Text numberOfLines={1} style={{ fontWeight: '700', fontSize: 13, color: t.ink }}>{`${prefs.loc} 근처`}</Text>
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        {screen !== 'home' ? <IconBtn label="홈으로" glyph="⌂" onPress={() => setScreen('home')} /> : null}
+        <IconBtn label="설정" glyph="⚙" onPress={() => setSheet('settings')} />
+      </View>
+
+      <View style={{ flex: 1 }}>
+        {screen === 'home' && (
+          <Home prefs={prefs} cx={cx} weekCount={weekLog(prefs.log, now).length} teamLabel={teamLabel} scoreLabel={scoreLabel}
+            onStart={startSurvey} onQuick={quick} onTeam={() => setSheet('team')} onWeek={() => setSheet('week')} onScore={() => setSheet('score')}
+            onWeather={(v) => setPrefs((p) => ({ ...p, weather: v ? { day: today, v } : null }))}
+            onPayday={() => setPrefs((p) => ({ ...p, payday: PAYDAY_OPTIONS[(PAYDAY_OPTIONS.indexOf(p.payday) + 1) % PAYDAY_OPTIONS.length] }))} />
+        )}
+        {screen === 'survey' && <Survey step={step} onPick={onPick} />}
+        {screen === 'roll' && <Roll key={rollKey} loc={prefs.loc} onDone={finishRoll} />}
+        {screen === 'result' && view && (
+          <Result r={view} loc={prefs.loc} team={team} crowd={crowd} canPost={Team.teamAvailable && !!team.code}
+            onNod={nod} onNope={nope} onReroll={roll} onShare={() => setSheet('share')} onPost={post}
+            onUseReason={(text) => setRes((r) => ({ ...r, custom: text }))} onReport={report}
+            onToggleReasonNod={(id) => saveMine((d) => { if (d.rnods[id]) delete d.rnods[id]; else d.rnods[id] = 1; })}
+            onDeleteReason={(id) => saveMine((d) => { d.reasons = d.reasons.filter((x) => x.id !== id); delete d.rnods[id]; }, '제보를 지웠습니다.')} />
+        )}
+      </View>
+
+      <LocationSheet visible={sheet === 'loc'} loc={prefs.loc} onClose={() => setSheet(null)}
+        onPick={(l) => { setPrefs((p) => ({ ...p, loc: l })); setSheet(null); toast(`근무지를 ${l}(으)로 바꿨습니다.`); }} />
+      <ShareSheet visible={sheet === 'share'} r={view} text={view ? shareText({ menu: view.menu, ans, reason: view.reason }) : ''} onClose={() => setSheet(null)} toast={toast} />
+      <TeamSheet visible={sheet === 'team'} onClose={() => setSheet(null)} available={Team.teamAvailable} team={team} name={prefs.name}
+        props={props} myPicks={mine ? mine.picks : {}} inviteCode={inviteCode}
+        onSetName={(n) => { if (!n) return needName(); setPrefs((p) => ({ ...p, name: n })); }}
+        onCreate={createTeam} onJoin={joinTeam} onLeave={leaveTeam} onInvite={invite}
+        onVote={(id, v) => { buzz(v === 'nod' ? 'success' : 'light'); saveMine((d) => { if (d.picks[id] === v) delete d.picks[id]; else d.picks[id] = v; }); }}
+        onUnpost={() => saveMine((d) => { d.prop = null; }, '안건을 내렸습니다.')}
+        onAlt={() => { setSheet(null); quick(); }} />
+      <WeekSheet visible={sheet === 'week'} report={weekReport(prefs.log, now)} onClose={() => setSheet(null)} toast={toast} />
+      <ScoreSheet visible={sheet === 'score'} rows={rows} team={team} available={Team.teamAvailable} onClose={() => setSheet(null)} />
+      <SettingsSheet visible={sheet === 'settings'} prefs={prefs} onClose={() => setSheet(null)}
+        onPayday={(d) => setPrefs((p) => ({ ...p, payday: d }))}
+        onHaptics={(v) => { setHaptics(v); setPrefs((p) => ({ ...p, haptics: v })); }}
+        onName={(n) => { setPrefs((p) => ({ ...p, name: n })); if (team.code) saveMine((d) => { d.name = n; }, '닉네임을 바꿨습니다.'); else toast('닉네임을 저장했습니다.'); }}
+        onDeleteAll={deleteAll} />
+
+      <Animated.View pointerEvents="none" style={{
+        position: 'absolute', top: 70, alignSelf: 'center', maxWidth: '86%', opacity: toastA,
+        transform: [{ translateY: toastA.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
+        backgroundColor: t.ink, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10,
+      }}>
+        <Text style={{ color: t.bg, fontWeight: '600', fontSize: 13, textAlign: 'center' }} accessibilityLiveRegion="polite">{toastMsg}</Text>
+      </Animated.View>
+    </SafeAreaView>
+  );
+}
+
+function IconBtn({ label, glyph, onPress, big }) {
+  const t = React.useContext(ThemeCtx);
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}
+      style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: t.line, backgroundColor: t.paper, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ fontSize: big ? 24 : 17, lineHeight: big ? 26 : 20, color: t.ink, marginTop: big ? -2 : 0 }}>{glyph}</Text>
+    </Pressable>
+  );
+}
