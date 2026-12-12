@@ -11,7 +11,7 @@ import {
   reauthMethod, reauthFresh, REAUTH_FRESH_MS, loginAccountText, unlinkFailText,
 } from '../src/lib/accountDelete.js';
 import { ROLES } from '../src/lib/constants.js';
-import { pendingBlanks, TERMS, PRIVACY } from '../src/lib/legalText.js';
+import { pendingBlanks, TERMS, PRIVACY, BLANKS } from '../src/lib/legalText.js';
 import { customTokenUid, makeState } from '../src/lib/social.js';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -301,6 +301,24 @@ console.log('[애플 로그인 계정 — 본인 확인 · 토큰 철회 (2026-1
   ok(/revokeAccessToken\(auth, authorizationCode\)/.test(ul) && !/^import .*firebase\/auth/m.test(ul), '토큰 철회는 Firebase revokeAccessToken (버튼을 누를 때 불러온다)');
   ok(/애플/.test(PRIVACY) && /이메일 가리기/.test(PRIVACY) && /토큰을 철회/.test(PRIVACY), '개인정보처리방침에 애플 가입 시 받는 정보 · 삭제 때 토큰 철회');
   ok(/국외 이전/.test(PRIVACY) && /Expo/.test(PRIVACY) && /미국/.test(PRIVACY), '개인정보처리방침에 국외 이전(Expo 알림 중계, 미국)');
+}
+
+console.log('[개인정보처리방침 — 로그인 계정 정보 국외 이전 (2026-12-12, 개인정보 보호법 제28조의8)]');
+{
+  const s5 = PRIVACY.slice(PRIVACY.indexOf('5. 처리 위탁'), PRIVACY.indexOf('6. 이용자의 권리'));
+  ok(!/국내에 보관됩니다/.test(PRIVACY), '「회원 정보는 국내에 보관」 문장은 뺐다(Firebase Authentication 은 미국)');
+  ok(/클럽 활동 기록 보관 위치: 대한민국 서울 \(Google Cloud asia-northeast3\)/.test(s5) && /로그인 계정 정보 처리 위치: 미국 \(5-1 참고\)/.test(s5), '5항: 활동 기록(서울)과 로그인 계정 정보(미국)를 나눠 적는다');
+  const s51 = PRIVACY.slice(PRIVACY.indexOf('5-1.'), PRIVACY.indexOf('6. 이용자의 권리'));
+  const auth = s51.slice(s51.indexOf('① 로그인 계정 정보'), s51.indexOf('② 알림 정보'));
+  const push = s51.slice(s51.indexOf('② 알림 정보'), s51.indexOf('국외 이전을 거부하는 방법'));
+  for (const [nm, part, who] of [['로그인', auth, 'Google LLC (Firebase Authentication)'], ['알림', push, 'Expo (650 Industries, Inc.)']]) {
+    ok(part.includes(`이전받는 자: ${who}`) && /이전되는 항목:/.test(part) && /연락처:/.test(part) && /이전 국가: 미국/.test(part)
+      && /이전 시기·방법:/.test(part) && /이전 목적:/.test(part) && /보유 기간:/.test(part), `5-1 ${nm}: 항목·받는 자·연락처·국가·시기·방법·목적·보유 기간`);
+  }
+  ok(/계정 ID/.test(auth) && /이메일/.test(auth) && /이름/.test(auth) && /로그인 방식/.test(auth) && /계정을 삭제할 때까지/.test(auth), '로그인 계정 정보: 실제로 저장하는 값 · 보유 기간');
+  const deny = s51.slice(s51.indexOf('국외 이전을 거부하는 방법'));
+  ok(/가입하지 않거나/.test(deny) && /계정 삭제/.test(deny) && /서비스를 이용할 수 없습니다/.test(deny) && /알림을 끄시면/.test(deny) && /다른 기능은 그대로/.test(deny), '거부 방법·절차·효과(로그인은 가입 안 함·삭제, 알림은 끄기)');
+  ok(Object.values(BLANKS).every((b) => !PRIVACY.includes(b) || PRIVACY.includes(`[[${b}]]`)), '확인 못 한 연락처는 빈칸 표시 그대로([[…]])');
 }
 
 console.log(`\n계정 삭제 테스트: ${pass} 통과 / ${fail} 실패`);
