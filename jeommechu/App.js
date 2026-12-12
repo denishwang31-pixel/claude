@@ -104,7 +104,7 @@ function Main({ initialPrefs }) {
 
   const saveMine = useCallback((mutate, okMsg, quiet) => {
     if (!Team.teamAvailable || !team.code || !team.uid || team.status !== 'on') {
-      if (!quiet) toast(team.code ? '팀 데이터에 연결 중이에요. 잠시 뒤 다시 눌러주세요.' : '먼저 팀 투표에서 팀을 만들거나 참가하세요.');
+      if (!quiet && Team.teamAvailable) toast(team.code ? '팀 데이터에 연결 중이에요. 잠시 뒤 다시 눌러주세요.' : '먼저 팀 투표에서 팀을 만들거나 참가하세요.');
       return;
     }
     const { code, uid } = team;
@@ -131,7 +131,8 @@ function Main({ initialPrefs }) {
     const handle = (url) => {
       const m = url && String(url).match(/team\/([A-Za-z0-9]{6})/);
       const code = m && cleanTeamCode(m[1]);
-      if (code) { setInviteCode(code); setSheet('team'); }
+      // 팀 기능이 꺼진 빌드에서는 초대 링크를 무시한다(열 화면이 없다).
+      if (code && Team.teamAvailable) { setInviteCode(code); setSheet('team'); }
     };
     Linking.getInitialURL().then(handle).catch(() => {});
     const sub = Linking.addEventListener('url', (e) => handle(e.url));
@@ -254,7 +255,10 @@ function Main({ initialPrefs }) {
     setSheet(null); setScreen('home'); toast('모두 지웠습니다.');
   };
 
-  const teamLabel = !Team.teamAvailable ? '곧 열림' : !team.code ? '팀 만들기' : team.status !== 'on' ? '연결 중' : props.length ? `안건 ${props.length}개` : '안건 없음';
+  /* ⚠️ 팀 기능이 꺼져 있으면(firebaseConfig 없음) 팀 관련 버튼·안내를 아예 그리지 않는다.
+     "곧 열림" 같은 표시가 남아 있으면 심사 지침 2.1(미완성 기능)로 지적될 수 있다. */
+  const teamOn = !!Team.teamAvailable;
+  const teamLabel = !team.code ? '팀 만들기' : team.status !== 'on' ? '연결 중' : props.length ? `안건 ${props.length}개` : '안건 없음';
   const scoreLabel = !team.code ? '팀 전용' : `판정 ${rows.reduce((n, r) => n + r.nod + r.nope, 0)}건`;
 
   return (
@@ -274,7 +278,7 @@ function Main({ initialPrefs }) {
 
       <View style={{ flex: 1 }}>
         {screen === 'home' && (
-          <Home prefs={prefs} cx={cx} weekCount={weekLog(prefs.log, now).length} teamLabel={teamLabel} scoreLabel={scoreLabel}
+          <Home prefs={prefs} cx={cx} weekCount={weekLog(prefs.log, now).length} teamOn={teamOn} teamLabel={teamLabel} scoreLabel={scoreLabel}
             onStart={startSurvey} onQuick={quick} onTeam={() => setSheet('team')} onWeek={() => setSheet('week')} onScore={() => setSheet('score')}
             onWeather={(v) => setPrefs((p) => ({ ...p, weather: v ? { day: today, v } : null }))}
             onPayday={() => setPrefs((p) => ({ ...p, payday: PAYDAY_OPTIONS[(PAYDAY_OPTIONS.indexOf(p.payday) + 1) % PAYDAY_OPTIONS.length] }))} />
@@ -282,7 +286,7 @@ function Main({ initialPrefs }) {
         {screen === 'survey' && <Survey step={step} onPick={onPick} />}
         {screen === 'roll' && <Roll key={rollKey} loc={prefs.loc} onDone={finishRoll} />}
         {screen === 'result' && view && (
-          <Result r={view} loc={prefs.loc} team={team} crowd={crowd} canPost={Team.teamAvailable && !!team.code}
+          <Result r={view} loc={prefs.loc} team={team} teamOn={teamOn} crowd={crowd} canPost={teamOn && !!team.code}
             onNod={nod} onNope={nope} onReroll={roll} onShare={() => setSheet('share')} onPost={post}
             onUseReason={(text) => setRes((r) => ({ ...r, custom: text }))} onReport={report}
             onToggleReasonNod={(id) => saveMine((d) => { if (d.rnods[id]) delete d.rnods[id]; else d.rnods[id] = 1; })}
@@ -302,7 +306,7 @@ function Main({ initialPrefs }) {
         onAlt={() => { setSheet(null); quick(); }} />
       <WeekSheet visible={sheet === 'week'} report={weekReport(prefs.log, now)} onClose={() => setSheet(null)} toast={toast} />
       <ScoreSheet visible={sheet === 'score'} rows={rows} team={team} available={Team.teamAvailable} onClose={() => setSheet(null)} />
-      <SettingsSheet visible={sheet === 'settings'} prefs={prefs} onClose={() => setSheet(null)}
+      <SettingsSheet visible={sheet === 'settings'} prefs={prefs} teamOn={teamOn} onClose={() => setSheet(null)}
         onPayday={(d) => setPrefs((p) => ({ ...p, payday: d }))}
         onHaptics={(v) => { setHaptics(v); setPrefs((p) => ({ ...p, haptics: v })); }}
         onName={(n) => { setPrefs((p) => ({ ...p, name: n })); if (team.code) saveMine((d) => { d.name = n; }, '닉네임을 바꿨습니다.'); else toast('닉네임을 저장했습니다.'); }}

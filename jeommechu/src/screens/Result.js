@@ -16,7 +16,7 @@ function useTyped(text) {
 }
 
 export default function Result({
-  r, loc, team, crowd, canPost,
+  r, loc, team, teamOn, crowd, canPost,
   onNod, onNope, onReroll, onShare, onPost, onUseReason, onReport, onToggleReasonNod, onDeleteReason,
 }) {
   const t = useTheme();
@@ -70,33 +70,36 @@ export default function Result({
         )}
       </View>
 
-      <View style={{ gap: 6 }}>
-        <Mono>{`제보된 이유 · ${r.menu.title.split(' & ')[0]}`}</Mono>
-        {!team.code ? (
-          <Fine>팀에 들어가면 팀원들이 제보한 이유를 보고, 더 납득되는 이유를 직접 제보할 수 있어요.</Fine>
-        ) : team.status !== 'on' ? (
-          <Fine>{team.status === 'error' ? '제보된 이유에 연결하지 못했어요.' : '제보된 이유를 불러오는 중입니다.'}</Fine>
-        ) : (
-          <>
-            {crowd.length ? crowd.map((c) => (
-              <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, borderBottomWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
-                <Text style={{ flex: 1, fontSize: 13, color: t.ink, lineHeight: 19 }}>{c.text}</Text>
-                <Chip label={`끄덕 ${c.nods}`} on={c.mine} onPress={() => onToggleReasonNod(c.id)} />
-                <Chip label="이걸로" onPress={() => onUseReason(c.text)} />
-                {c.by === team.uid ? <Chip label="삭제" onPress={() => onDeleteReason(c.id)} /> : null}
+      {/* 팀 기능이 꺼진 빌드에서는 이 칸을 통째로 숨긴다(심사 2.1 미완성 기능 방지). */}
+      {teamOn ? (
+        <View style={{ gap: 6 }}>
+          <Mono>{`제보된 이유 · ${r.menu.title.split(' & ')[0]}`}</Mono>
+          {!team.code ? (
+            <Fine>팀에 들어가면 팀원들이 제보한 이유를 보고, 더 납득되는 이유를 직접 제보할 수 있어요.</Fine>
+          ) : team.status !== 'on' ? (
+            <Fine>{team.status === 'error' ? '제보된 이유에 연결하지 못했어요.' : '제보된 이유를 불러오는 중입니다.'}</Fine>
+          ) : (
+            <>
+              {crowd.length ? crowd.map((c) => (
+                <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, borderBottomWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
+                  <Text style={{ flex: 1, fontSize: 13, color: t.ink, lineHeight: 19 }}>{c.text}</Text>
+                  <Chip label={`끄덕 ${c.nods}`} on={c.mine} onPress={() => onToggleReasonNod(c.id)} />
+                  <Chip label="이걸로" onPress={() => onUseReason(c.text)} />
+                  {c.by === team.uid ? <Chip label="삭제" onPress={() => onDeleteReason(c.id)} /> : null}
+                </View>
+              )) : <Fine>아직 제보된 이유가 없어요. 첫 이유를 남겨보세요.</Fine>}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                <TextInput
+                  value={draft} onChangeText={setDraft} maxLength={60}
+                  placeholder="더 납득되는 이유 제보 (…니까)" placeholderTextColor={t.ink2}
+                  accessibilityLabel="이 메뉴의 이유 제보하기"
+                  style={{ flex: 1, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: t.line, backgroundColor: t.paper, color: t.ink, paddingHorizontal: 12, fontSize: 14 }} />
+                <Btn size="md" title="제보" onPress={() => { if (onReport(draft)) setDraft(''); }} />
               </View>
-            )) : <Fine>아직 제보된 이유가 없어요. 첫 이유를 남겨보세요.</Fine>}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-              <TextInput
-                value={draft} onChangeText={setDraft} maxLength={60}
-                placeholder="더 납득되는 이유 제보 (…니까)" placeholderTextColor={t.ink2}
-                accessibilityLabel="이 메뉴의 이유 제보하기"
-                style={{ flex: 1, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: t.line, backgroundColor: t.paper, color: t.ink, paddingHorizontal: 12, fontSize: 14 }} />
-              <Btn size="md" title="제보" onPress={() => { if (onReport(draft)) setDraft(''); }} />
-            </View>
-          </>
-        )}
-      </View>
+            </>
+          )}
+        </View>
+      ) : null}
     </ScrollView>
   );
 }

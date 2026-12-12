@@ -73,10 +73,12 @@ export function TeamSheet({ visible, onClose, available, team, name, props, myPi
   const [confirmLeave, setConfirmLeave] = useState(false);
   useEffect(() => { if (visible) { setNick(name || ''); setConfirmLeave(false); if (inviteCode) setCode(inviteCode); } }, [visible, inviteCode]);
 
+  // 팀 기능이 꺼진 빌드에서는 시트 자체가 없다("곧 열립니다" 표시 = 심사 2.1 지적 대상).
+  // ⚠️ 훅(useState 등) 뒤에서 돌려보낸다. available 은 빌드마다 고정이라 훅 순서가 바뀌지 않는다.
+  if (!available) return null;
+
   let body;
-  if (!available) {
-    body = <Fine>팀 투표는 곧 열립니다. 지금은 처방전을 단톡방에 보내서 투표해 주세요.</Fine>;
-  } else if (!team.code) {
+  if (!team.code) {
     body = (
       <>
         <Fine style={{ fontSize: 13 }}>팀을 만들면 6자리 코드가 생깁니다. 코드를 받은 팀원끼리 오늘 점심 안건을 올리고 끄덕/반박으로 정합니다.</Fine>
@@ -162,11 +164,11 @@ export function WeekSheet({ visible, report, onClose, toast }) {
 
 /* ---------- 이유 성적표 ---------- */
 export function ScoreSheet({ visible, rows, team, available, onClose }) {
+  if (!available) return null; // 팀 기능이 꺼진 빌드에서는 그리지 않는다.
   return (
     <Sheet visible={visible} title="이유 성적표" onClose={onClose}>
       <Fine style={{ fontSize: 13 }}>기본 이유마다 팀원들의 끄덕과 억지 판정을 모읍니다. 억지가 더 많은 이유는 교체 후보입니다.</Fine>
-      {!available ? <Fine>팀 기능이 열리면 쓸 수 있어요.</Fine>
-        : !team.code ? <Fine>팀에 들어가면 팀원들의 판정이 여기에 쌓입니다.</Fine>
+      {!team.code ? <Fine>팀에 들어가면 팀원들의 판정이 여기에 쌓입니다.</Fine>
         : !rows.length ? <Fine>아직 모인 판정이 없어요. 처방전에서 끄덕이나 억지를 누르면 쌓입니다.</Fine>
         : <View>{rows.map((r) => <Row key={r.key} label={`${r.menu.emoji} ${r.text}`} value={`끄덕 ${r.nod} · 억지 ${r.nope}`} flag={r.nope > r.nod ? '교체 후보' : null} />)}</View>}
     </Sheet>
@@ -174,7 +176,7 @@ export function ScoreSheet({ visible, rows, team, available, onClose }) {
 }
 
 /* ---------- 설정 ---------- */
-export function SettingsSheet({ visible, prefs, onClose, onPayday, onHaptics, onName, onDeleteAll }) {
+export function SettingsSheet({ visible, prefs, teamOn, onClose, onPayday, onHaptics, onName, onDeleteAll }) {
   const t = useTheme();
   const [confirm, setConfirm] = useState(false);
   const [showPolicy, setShowPolicy] = useState(false);
@@ -183,11 +185,15 @@ export function SettingsSheet({ visible, prefs, onClose, onPayday, onHaptics, on
   const version = (Constants.expoConfig && Constants.expoConfig.version) || '';
   return (
     <Sheet visible={visible} title="설정" onClose={onClose}>
-      <Mono>닉네임 (팀원에게 보임)</Mono>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Input style={{ flex: 1 }} value={nick} onChangeText={setNick} maxLength={20} placeholder="예: 3년차 김대리" accessibilityLabel="닉네임" />
-        <Btn size="md" title="저장" onPress={() => onName(nick.trim())} />
-      </View>
+      {teamOn ? (
+        <>
+          <Mono>닉네임 (팀원에게 보임)</Mono>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Input style={{ flex: 1 }} value={nick} onChangeText={setNick} maxLength={20} placeholder="예: 3년차 김대리" accessibilityLabel="닉네임" />
+            <Btn size="md" title="저장" onPress={() => onName(nick.trim())} />
+          </View>
+        </>
+      ) : null}
       <Mono>월급날 (그날은 든든한 메뉴에 가산점)</Mono>
       <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
         {PAYDAY_OPTIONS.map((d) => <Chip key={d} label={d ? `${d}일` : '안 씀'} on={prefs.payday === d} onPress={() => onPayday(d)} />)}
@@ -203,7 +209,7 @@ export function SettingsSheet({ visible, prefs, onClose, onPayday, onHaptics, on
       {showPolicy ? <Text style={{ fontSize: 12, lineHeight: 19, color: t.ink2 }}>{PRIVACY_TEXT}</Text> : null}
       {confirm ? (
         <View style={{ gap: 8 }}>
-          <Fine>이 휴대폰의 기록과 팀에 올린 내 표·제보·익명 계정을 모두 지웁니다. 되돌릴 수 없어요.</Fine>
+          <Fine>{teamOn ? '이 휴대폰의 기록과 팀에 올린 내 표·제보·익명 계정을 모두 지웁니다. 되돌릴 수 없어요.' : '이 휴대폰에 저장된 처방 기록과 설정을 모두 지웁니다. 되돌릴 수 없어요.'}</Fine>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Btn size="md" style={{ flex: 1 }} title="취소" onPress={() => setConfirm(false)} />
             <Btn size="md" style={{ flex: 1 }} title="모두 지우기" onPress={onDeleteAll} />

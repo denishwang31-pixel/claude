@@ -4,7 +4,7 @@ import Egg from '../components/Egg.js';
 import { Btn, Chip, Display, Fine, Mono, buzz, useTheme } from '../ui.js';
 import { DAYS_EN, MENU, SPEECH, WEATHER } from '../data.js';
 
-export default function Home({ prefs, cx, weekCount, teamLabel, scoreLabel, onStart, onQuick, onTeam, onWeek, onScore, onWeather, onPayday }) {
+export default function Home({ prefs, cx, weekCount, teamOn, teamLabel, scoreLabel, onStart, onQuick, onTeam, onWeek, onScore, onWeather, onPayday }) {
   const t = useTheme();
   const [rolling, setRolling] = useState(false);
   const [speech, setSpeech] = useState('팀장 때문인가요, 고객사 때문인가요?');
@@ -42,9 +42,9 @@ export default function Home({ prefs, cx, weekCount, teamLabel, scoreLabel, onSt
         <Btn kind="yolk" title="감정 맞춤 처방 받기" sub="직장인 3문 3답 · 30초" onPress={onStart} />
         <Btn title="아 다 귀찮다, 묻지마 또로록" sub="질문 없이 1초 컷" onPress={onQuick} />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Btn size="md" style={{ flex: 1 }} title="팀 투표" sub={teamLabel} onPress={onTeam} />
+          {teamOn ? <Btn size="md" style={{ flex: 1 }} title="팀 투표" sub={teamLabel} onPress={onTeam} /> : null}
           <Btn size="md" style={{ flex: 1 }} title="주간 리포트" sub={`이번 주 ${weekCount}회`} onPress={onWeek} />
-          <Btn size="md" style={{ flex: 1 }} title="이유 성적표" sub={scoreLabel} onPress={onScore} />
+          {teamOn ? <Btn size="md" style={{ flex: 1 }} title="이유 성적표" sub={scoreLabel} onPress={onScore} /> : null}
         </View>
         <Fine style={{ textAlign: 'center' }}>
           {recent.length ? `최근 처방: ${recent.join(' · ')}  (끄덕 ${prefs.nods || 0}회)` : '아직 받은 처방이 없어요.'}
