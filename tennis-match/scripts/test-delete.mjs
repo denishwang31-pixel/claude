@@ -319,6 +319,8 @@ console.log('[개인정보처리방침 — 로그인 계정 정보 국외 이전
   const deny = s51.slice(s51.indexOf('국외 이전을 거부하는 방법'));
   ok(/가입하지 않거나/.test(deny) && /계정 삭제/.test(deny) && /서비스를 이용할 수 없습니다/.test(deny) && /알림을 끄시면/.test(deny) && /다른 기능은 그대로/.test(deny), '거부 방법·절차·효과(로그인은 가입 안 함·삭제, 알림은 끄기)');
   ok(Object.values(BLANKS).every((b) => !PRIVACY.includes(b) || PRIVACY.includes(`[[${b}]]`)), '확인 못 한 연락처는 빈칸 표시 그대로([[…]])');
+  ok(auth.includes('연락처: Firebase 개인정보 문의 페이지 https://firebase.google.com/support/privacy/dpo') && push.includes('연락처: Expo 문의 양식 https://expo.dev/contact') && !/privacy@expo\.dev/.test(PRIVACY),
+    '받는 자 연락처: 공식 문의처(Firebase 개인정보 문의 페이지 · Expo 문의 양식)');
 }
 
 console.log(`\n계정 삭제 테스트: ${pass} 통과 / ${fail} 실패`);
