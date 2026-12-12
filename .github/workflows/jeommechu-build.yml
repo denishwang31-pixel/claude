@@ -1,0 +1,211 @@
+# 점메추리알 — 새 앱 빌드 (APK / 스토어용 AAB / iOS)
+#
+# 손으로만 돈다(workflow_dispatch). 빌드는 20~40분 걸리고 EAS 무료 한도가 월 몇 회뿐이다.
+#
+# 처음 한 번만 일어나는 일
+#   1. Expo 프로젝트가 아직 없으면 여기서 만든다(eas init). 생긴 projectId 와
+#      OTA 주소(updates.url)를 app.json 에 적어 저장소에 다시 커밋한다.
+#      → 그래야 다음 빌드·OTA 가 같은 프로젝트를 쓴다.
+#   2. ⚠️ 첫 안드로이드 빌드는 키스토어가 없어 막힐 수 있다.
+#      비대화형에서는 "새 키스토어를 만들까요?"에 답할 수 없어서다.
+#      expo.dev → jeommechu → Credentials → Android → Add new 로 하나 만들고 다시 돌리면 된다.
+#      (테니스매치 때와 같은 길. 태블릿 브라우저에서 된다.)
+#      ⚠️ 이 키스토어는 절대 지우지 말 것. 플레이에 올린 뒤 잃으면 같은 앱으로 업데이트를 못 낸다.
+#
+# EXPO_TOKEN 은 테니스매치와 같은 저장소 시크릿을 그대로 쓴다(같은 Expo 계정 denis-hwang).
+name: 점메추리알 빌드
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '빌드할 브랜치'
+        type: string
+        default: 'ccr-7fdc516f-v9j687'
+      platform:
+        description: '무엇을 만들까'
+        type: choice
+        options: [android, ios, all]
+        default: android
+      profile:
+        description: 'preview = 휴대폰에 바로 까는 APK / production = 플레이 스토어용 AAB'
+        type: choice
+        options: [preview, production]
+        default: preview
+      wait:
+        description: '빌드가 끝날 때까지 기다리기 (끄면 링크만 받고 바로 끝난다)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  EAS_CLI: 'latest'
+
+defaults:
+  run:
+    working-directory: jeommechu
+
+concurrency:
+  group: jeommechu-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: 앱이 이 브랜치에 있는지 확인
+        working-directory: .
+        run: |
+          if [ ! -f jeommechu/package.json ]; then
+            echo "::error::'${{ inputs.ref }}' 에는 점메추리알(jeommechu 폴더)이 없습니다. [빌드할 브랜치] 칸을 확인하세요."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: jeommechu/package-lock.json
+
+      - run: npm ci
+
+      # 30분 굽고 깨진 걸 아는 것보다 1분 만에 여기서 멈추는 게 싸다.
+      - name: 로직 검증
+        run: npm test
+
+      - name: 번들 만들어 보기
+        run: npm run check:bundle
+
+      - name: 네이티브 설정 점검 (경고만)
+        id: doctor
+        continue-on-error: true
+        run: npx --yes expo-doctor@latest
+
+      # 토큰 정리·검사. 테니스 빌드와 같은 이유(붙여넣을 때 딸려 온 줄바꿈 때문에
+      # "is not a legal HTTP header value" 로 죽는다)로 같은 검사를 둔다.
+      - name: Expo 토큰 확인
+        env:
+          EXPO_TOKEN_RAW: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN_RAW" ]; then
+            echo "::error::EXPO_TOKEN 시크릿이 비어 있습니다. https://expo.dev/settings/access-tokens 에서 만들어 저장소 Secrets 에 넣으세요."
+            exit 1
+          fi
+          T="$(printf '%s' "$EXPO_TOKEN_RAW" | tr -d '[:space:]')"
+          case "$T" in "{"*)
+            echo "::error::EXPO_TOKEN 에 JSON 이 들어 있습니다. Expo 액세스 토큰(한 줄)이어야 합니다."
+            exit 1 ;;
+          esac
+          if [ "${#T}" -lt 20 ] || [ "${#T}" -gt 200 ]; then
+            echo "::error::EXPO_TOKEN 길이가 이상합니다(${#T}자)."
+            exit 1
+          fi
+          echo "::add-mask::$T"
+          echo "EXPO_TOKEN=$T" >> "$GITHUB_ENV"
+
+      # 처음 한 번: Expo 프로젝트 만들고 app.json 에 projectId·OTA 주소 적기.
+      # ⚠️ updates.url 이 없으면 expo-updates 가 꺼진 채로 구워져서, 나중에 OTA 를 보내도
+      #    그 앱은 영영 받지 못한다. 그래서 첫 빌드 전에 반드시 채운다.
+      - name: Expo 프로젝트 연결
+        run: |
+          PID=$(node -p "((require('./app.json').expo.extra||{}).eas||{}).projectId||''")
+          if [ -z "$PID" ]; then
+            echo "Expo 프로젝트가 아직 없습니다 — 새로 만듭니다"
+            npx --yes eas-cli@$EAS_CLI init --non-interactive --force
+            PID=$(node -p "((require('./app.json').expo.extra||{}).eas||{}).projectId||''")
+          fi
+          if [ -z "$PID" ]; then
+            echo "::error::projectId 를 얻지 못했습니다. 위 로그를 확인하세요."
+            exit 1
+          fi
+          node -e "
+            const fs=require('fs'); const j=require('./app.json');
+            j.expo.updates = Object.assign({}, j.expo.updates, { url: 'https://u.expo.dev/$PID' });
+            fs.writeFileSync('app.json', JSON.stringify(j, null, 2) + '\n');
+          "
+          echo "projectId: $PID"
+
+      - name: 빌드
+        id: build
+        continue-on-error: true
+        run: |
+          WAIT="--no-wait"
+          if [ "${{ inputs.wait }}" = "true" ]; then WAIT=""; fi
+          npx --yes eas-cli@$EAS_CLI build \
+            --platform "${{ inputs.platform }}" \
+            --profile "${{ inputs.profile }}" \
+            --non-interactive \
+            $WAIT
+
+      # projectId·updates.url(처음 한 번)과 올라간 versionCode 를 저장소에 적는다.
+      # 안 적으면 다음 빌드가 같은 번호로 시작해 플레이가 업로드를 거부한다.
+      - name: app.json 변경 저장
+        if: steps.build.outcome == 'success'
+        run: |
+          if git diff --quiet -- app.json; then
+            echo "app.json 변경 없음"
+            exit 0
+          fi
+          CODE=$(node -p "require('./app.json').expo.android.versionCode")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.json
+          git commit -m "[배포안함] 점메추리알 빌드 번호 ${CODE} 기록 (${{ inputs.profile }})"
+          git pull --rebase origin "${{ inputs.ref }}"
+          git push origin "HEAD:${{ inputs.ref }}"
+          echo "app.json(versionCode ${CODE}) 을 저장소에 적었습니다" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 빌드가 막혔을 때 안내
+        if: steps.build.outcome == 'failure'
+        run: |
+          {
+            echo "### 빌드가 막혔습니다"
+            echo ""
+            echo "**1. 키스토어가 없다 (첫 안드로이드 빌드에서 가장 흔함)**"
+            echo ""
+            echo "\`Generating a new Keystore is not supported in --non-interactive mode\` 가 보이면:"
+            echo "1. https://expo.dev/accounts/denis-hwang/projects/jeommechu/credentials"
+            echo "2. **Android** → **Build Credentials** → **Add new** → Expo 가 만들어 주는 쪽"
+            echo "3. 이 workflow 를 다시 실행"
+            echo ""
+            echo "**2. iOS 인데 Apple Developer 계정이 없다** — 연 \$99 가입 전에는 \`android\` 로만."
+            echo ""
+            echo "**3. EAS 무료 한도 소진** — \`no remaining builds\` 가 보이면 다음 달 또는 유료 요금제."
+            echo ""
+            echo "**4. 패키지 이름 충돌** — \`com.donghyun.jeommechu\` 가 이미 다른 곳에 쓰였다면 app.json 에서 바꾸세요."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 결과 요약
+        if: always()
+        run: |
+          {
+            echo "### 점메추리알 빌드 요청"
+            echo ""
+            echo "| 항목 | 값 |"
+            echo "|---|---|"
+            echo "| 결과 | ${{ steps.build.outcome == 'success' && '✅ 요청됨' || '❌ 막힘' }} |"
+            echo "| 설정 점검 | ${{ steps.doctor.outcome == 'success' && '✅ 이상 없음' || '⚠️ 경고 있음 (빌드는 진행됨)' }} |"
+            echo "| 대상 | ${{ inputs.platform }} / ${{ inputs.profile }} |"
+            echo "| 브랜치 | \`${{ inputs.ref }}\` |"
+            echo ""
+            echo "진행 상황과 완성된 파일:"
+            echo "https://expo.dev/accounts/denis-hwang/projects/jeommechu/builds"
+            echo ""
+            echo "- **preview** → Install 을 눌러 휴대폰에 바로 설치 (팀원에게 링크 공유 가능)"
+            echo "- **production** → .aab 를 받아 플레이 콘솔 → 테스트 → 내부 테스트에 올림"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 빌드 결과 판정
+        if: always()
+        run: |
+          if [ "${{ steps.build.outcome }}" = "failure" ]; then
+            echo "::error::빌드 요청이 막혔습니다 — Summary 의 안내를 보세요."
+            exit 1
+          fi
+          echo "빌드를 요청했습니다."

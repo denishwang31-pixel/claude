@@ -1,0 +1,77 @@
+# 점메추리알 — OTA 업데이트 (앱 재설치 없이 문구·메뉴·이유 고치기)
+#
+# 2~3분. 이미 깔린 앱이 다음 실행 때 새 자바스크립트를 받는다.
+# 메뉴 추가, 이유 문구, 화면 수정 같은 건 대부분 이걸로 나간다.
+#
+# ⚠️ OTA 로 못 나가는 것: 새 네이티브 라이브러리, app.json 의 아이콘·권한·plugins,
+#    version 변경. 이런 건 [점메추리알 빌드] 로 새 앱을 만들어야 한다.
+#    runtimeVersion 이 version(appVersion) 을 따르므로, version 을 올리면 그 버전 앱에만 간다.
+# 채널 이름과 같은 EAS 브랜치로 보낸다(테니스매치 배포와 같은 방식). eas.json 의 빌드가
+# channel: preview / production 으로 구워지고, 첫 빌드 때 같은 이름의 브랜치에 이어진다.
+# ⚠️ 첫 빌드 전에는 돌리지 말 것 — 첫 빌드가 projectId 와 OTA 주소를 app.json 에 적는다.
+name: 점메추리알 OTA 업데이트
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '내보낼 브랜치'
+        type: string
+        default: 'ccr-7fdc516f-v9j687'
+      channel:
+        description: '어느 앱에 보낼까 (preview = 테스트 APK / production = 스토어 앱)'
+        type: choice
+        options: [preview, production]
+        default: preview
+      message:
+        description: '무엇을 고쳤나 (expo.dev 에 남는다)'
+        type: string
+        default: '문구 수정'
+
+defaults:
+  run:
+    working-directory: jeommechu
+
+concurrency:
+  group: jeommechu-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: jeommechu/package-lock.json
+
+      - run: npm ci
+
+      - name: 로직 검증
+        run: npm test
+
+      - name: 첫 빌드를 했는지 확인
+        run: |
+          URL=$(node -p "(require('./app.json').expo.updates||{}).url||''")
+          if [ -z "$URL" ]; then
+            echo "::error::app.json 에 OTA 주소가 없습니다. [점메추리알 빌드] 를 먼저 한 번 돌리세요."
+            exit 1
+          fi
+
+      - name: 내보내기
+        env:
+          EXPO_TOKEN_RAW: ${{ secrets.EXPO_TOKEN }}
+          MSG: ${{ inputs.message }}
+        run: |
+          EXPO_TOKEN="$(printf '%s' "$EXPO_TOKEN_RAW" | tr -d '[:space:]')"
+          export EXPO_TOKEN
+          npx --yes eas-cli@latest update \
+            --branch "${{ inputs.channel }}" \
+            --message "$MSG" \
+            --non-interactive
+          echo "✅ ${{ inputs.channel }} 채널로 내보냈습니다. 앱을 두 번 껐다 켜면 반영됩니다." >> "$GITHUB_STEP_SUMMARY"
