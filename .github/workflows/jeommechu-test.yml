@@ -14,7 +14,8 @@ on:
   push:
     paths:
       - 'jeommechu/**'
-      - '.github/workflows/jeommechu-test.yml'
+    # ⚠️ 이 파일 자체의 변경은 방아쇠에서 뺐다. 기본 브랜치에는 jeommechu 폴더가 없어서
+    #    workflow 를 동기화하는 푸시마다 "폴더 없음"으로 빨간 X 가 뜬다. 고친 뒤엔 손으로 Run workflow.
   pull_request:
     paths:
       - 'jeommechu/**'
