@@ -40,7 +40,10 @@ module.exports = ({ config }) => ({
       naverClientId: env('NAVER_CLIENT_ID'),
       googleWebClientId: env('GOOGLE_WEB_CLIENT_ID'),
       googleAndroidClientId: env('GOOGLE_ANDROID_CLIENT_ID'),
-      appleServiceId: env('APPLE_SERVICE_ID'),
+      /* 애플 — iOS 앱은 OS 기본 창으로 로그인해서 키가 필요 없다. app.json 의 ios.usesAppleSignIn 이
+         켜져 있으면 iOS 빌드에 들어가므로 'native' 로 표시해 버튼을 켠다(안드로이드에는 안 그린다 — social.js).
+         Services ID 를 넣으면 그 값을 쓴다(웹·안드로이드 흐름이 생길 때). 2026-12-12 애플 심사 지침 4.8 */
+      appleServiceId: env('APPLE_SERVICE_ID') || (config.ios?.usesAppleSignIn ? 'native' : ''),
     },
   },
 });

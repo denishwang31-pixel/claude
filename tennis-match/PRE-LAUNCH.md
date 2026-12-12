@@ -172,10 +172,19 @@
 **애플** — iOS 를 낼 때만 필요(안드로이드는 불필요)
 - [ ] [주인] Apple Developer Program 가입 — 연 99달러(개인은 D-U-N-S 불필요)
 - [ ] [주인] Identifiers › App ID `com.donghyun.tennismatch` › **Sign in with Apple** 켜기
-- [ ] [주인] Firebase 콘솔 › Authentication › Apple 사용 설정
-      (iOS 앱 안 로그인만이면 서비스 ID·.p8 없이도 됨. 웹·안드로이드에서도 쓰려면 Services ID + 키(.p8, 한 번만 받을 수 있음))
-- [ ] [코드] `expo-apple-authentication`, app.json `ios.usesAppleSignIn: true`, nonce 로 Firebase 로그인
-- [ ] [코드] ⚠️ 애플로 가입한 계정을 삭제할 때 **애플 토큰 철회(revoke)** — 애플 심사 요구사항
+- [ ] [주인] Firebase 콘솔 › Authentication › Apple 사용 설정 — **Services ID · 팀 ID · 키 ID · 비공개 키(.p8)까지 넣는다**
+      로그인만이면 .p8 없이도 되지만, 계정 삭제 때 **애플 토큰 철회**는 Firebase 가 이 키로 애플에 보낸다.
+      .p8 은 애플 개발자 사이트 › Keys 에서 Sign in with Apple 키를 만들 때 **한 번만** 받을 수 있다.
+      없으면 삭제는 되지만 「애플 쪽 연결은 끊지 못했습니다」 안내가 뜬다(심사 때 걸릴 수 있음).
+- [x] [코드] `expo-apple-authentication`, app.json `ios.usesAppleSignIn: true` + 플러그인, nonce(SHA-256)로 Firebase 로그인 (2026-12-12)
+      — iOS 빌드는 키 없이 [Apple로 시작하기]가 켜진다(app.config.js 가 usesAppleSignIn 을 보고 'native'). 안드로이드에는 안 그린다.
+      실패 문구는 [A숫자]. ⚠️ 새 네이티브 모듈이라 **새 iOS 빌드**에만 들어간다(기존 안드로이드 APK·OTA 와 무관).
+- [x] [코드] ⚠️ 애플로 가입한 계정을 삭제할 때 **애플 토큰 철회(revoke)** — 애플로 본인 확인 때 받은 코드로 Firebase `revokeAccessToken` (2026-12-12)
+- [x] [코드] 개인정보처리방침에 애플 가입 시 받는 정보(식별값·이메일/이메일 가리기·이름) · 삭제 때 연결 끊기 추가 (2026-12-12)
+      국외 이전(Expo 알림 중계, 미국)은 5-1 에 이미 있다. ⚠️ 웹 게시본은 다음 배포(호스팅)에 바뀐다
+- [ ] [확인] ⚠️ iOS 의 구글 로그인 — 지금은 **안드로이드용** 구글 클라이언트 ID 로 iOS 에서도 버튼이 나온다.
+      실기기에서 안 되면 Google Cloud 에 **iOS 유형** OAuth 클라이언트(번들 ID `com.donghyun.tennismatch`)를 만들고 코드에 iOS 자리를 붙여야 한다.
+      TestFlight 첫 빌드에서 반드시 눌러 볼 것
 - ⚠️ 애플 심사 지침 4.8: iOS 에서 카카오·네이버·구글 로그인을 하나라도 두면 애플 로그인(또는 같은 수준의
   개인정보 보호 로그인)을 함께 둬야 반려되지 않는다. 카카오·네이버도 iOS 플랫폼(번들 ID·URL 스킴) 등록이 따로 필요.
 
@@ -195,9 +204,13 @@
 
 ### 0-4. iOS 출시 (안드로이드 다음)
 - [ ] [주인] Apple Developer 가입(위) · App Store Connect 앱 만들기
-- [ ] [코드] iOS 빌드 workflow(지금은 android 만) · EAS 에 애플 인증 연결
+- [x] [코드] iOS 빌드 workflow — 「테니스매치 빌드」 platform=ios (2026-12-12)
+      profile: **production** = 앱스토어·TestFlight IPA · **preview-ios-device** = 기기 등록한 아이폰만 · preview 는 시뮬레이터용이라 막는다.
+      빌드 전에 app.json 의 애플 로그인 설정을 확인하고, 올라간 iOS 빌드 번호도 저장소에 적는다
+- [ ] [주인] EAS 에 애플 인증 연결 — 비대화형이라 workflow 가 애플 계정에 로그인할 수 없다. 처음 한 번은 expo.dev ›
+      credentials › iOS 에서 인증서를 만들거나 App Store Connect API 키를 expo.dev 에 등록. iOS 알림은 APNs 키도 필요(EAS 가 같이 만든다)
 - [ ] [주인] App Store 개인정보 항목(Play 데이터 보안 양식과 같은 내용) · 스크린샷(6.7"/6.5")
-- [ ] 애플 로그인 + 계정 삭제 시 토큰 철회(위)
+- [x] 애플 로그인 + 계정 삭제 시 토큰 철회(위, 코드 끝 · 콘솔 설정은 [주인])
 
 ### 0-5. 출시 직후 켜 둘 것 (선택이지만 권장)
 - [ ] [주인] Firebase·GCP **예산 알림**(예: 월 1만 원) — 요금 폭주를 제일 먼저 안다

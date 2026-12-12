@@ -348,9 +348,9 @@ const failLines = signInSrc
   .filter((ln) => /error:\s*[`'"]/.test(ln) && !/error:\s*['"]['"]/.test(ln));
 ok(failLines.length >= 8, `실패 문구를 여러 자리에서 낸다 (${failLines.length}곳)`);
 failLines.forEach((ln) => {
-  ok(/\[[GS]\d+\]/.test(ln), `실패 문구에 단계 번호가 있다 — ${ln.trim().slice(0, 44)}…`);
+  ok(/\[[GSA]\d+\]/.test(ln), `실패 문구에 단계 번호가 있다 — ${ln.trim().slice(0, 44)}…`);
 });
-const stages = (signInSrc.match(/\[[GS]\d+\]/g) || []);
+const stages = (signInSrc.match(/\[[GSA]\d+\]/g) || []);
 ok(stages.length === new Set(stages).size,
   `단계 번호가 겹치지 않는다 (${stages.join(' ')})`);
 
@@ -544,6 +544,25 @@ console.log('[새 비밀번호 규칙 — 가입할 때만, 기존 계정은 그
   const loginSrc = readFileSync(resolve(ROOT, 'app/login.jsx'), 'utf8');
   ok(/signup \? pwPolicyOk\(pw\) : pw\.length >= MIN_PW/.test(loginSrc), '가입만 새 규칙, 로그인은 예전 기준');
   ok(/pwChecks\(pw\)\.map/.test(loginSrc), '입력할 때마다 체크리스트를 그린다');
+}
+
+console.log('[애플 로그인 — iOS 기본 창 + Firebase (2026-12-12, 심사 지침 4.8)]');
+{
+  const appJson = JSON.parse(readFileSync(resolve(ROOT, 'app.json'), 'utf8')).expo;
+  ok(appJson.ios?.usesAppleSignIn === true && (appJson.plugins || []).includes('expo-apple-authentication'), 'app.json: iOS 애플 로그인 켬 · 플러그인');
+  const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
+  ok(!!pkg.dependencies['expo-apple-authentication'], 'expo-apple-authentication 설치');
+  const cfgSrc = readFileSync(resolve(ROOT, 'app.config.js'), 'utf8');
+  ok(/appleServiceId: env\('APPLE_SERVICE_ID'\) \|\| \(config\.ios\?\.usesAppleSignIn \? 'native' : ''\)/.test(cfgSrc), 'iOS 빌드는 키 없이도 애플 버튼이 켜진다(usesAppleSignIn → native)');
+  const native = { kakaoRestKey: 'k', naverClientId: 'n', googleWebClientId: 'g', googleAndroidClientId: 'g2', appleServiceId: 'native' };
+  ok(enabledProviders(native, 'ios').includes(PROVIDERS.APPLE) && !enabledProviders(native, 'android').includes(PROVIDERS.APPLE) && appleGap(native) === null,
+    'iOS 에는 애플 버튼, 안드로이드에는 없음, 4.8 경고 없음');
+  ok(/export async function signInWithApple/.test(signInSrc) && /import\('expo-apple-authentication'\)/.test(signInSrc), '애플 로그인은 버튼을 누를 때 네이티브를 불러온다');
+  ok(/digestStringAsync\(Crypto\.CryptoDigestAlgorithm\.SHA256, rawNonce\)/.test(signInSrc) && /nonce: hashed/.test(signInSrc) && /credential\(\{ idToken: cred\.identityToken, rawNonce \}\)/.test(signInSrc),
+    'nonce: 애플에는 SHA-256, Firebase 에는 원래 값');
+  ok(/ERR_REQUEST_CANCELED/.test(signInSrc) && /authorizationCode: cred\.authorizationCode/.test(signInSrc), '닫으면 조용히 · 본인 확인 때 토큰 철회용 코드를 돌려준다');
+  const login = readFileSync(resolve(ROOT, 'app/login.jsx'), 'utf8');
+  ok(/p === PROVIDERS\.APPLE \? await signInWithApple\(\)/.test(login) && !/로그인은 아직 준비 중입니다/.test(login), '로그인 화면: [Apple로 시작하기]가 실제로 로그인한다');
 }
 
 console.log(`\n소셜 로그인 테스트: ${pass} 통과 / ${fail} 실패`);

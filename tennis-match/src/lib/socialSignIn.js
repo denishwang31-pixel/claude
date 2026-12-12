@@ -223,6 +223,91 @@ export async function signInWithGoogle({ config = LIVE_SOCIAL_CONFIG, reauth = f
 }
 
 /**
+ * 애플로 로그인한다 — iOS 기본 창(expo-apple-authentication) → Firebase apple.com 제공자.
+ *
+ * 애플 심사 지침 4.8: iOS 에 카카오·네이버·구글 로그인이 있으면 애플 로그인도 있어야 한다(2026-12-12).
+ * 서버가 필요 없다 — 애플이 준 idToken 을 Firebase 가 직접 확인한다.
+ * nonce: 무작위 값을 만들어 그 SHA-256 을 애플에 보내고, 원래 값(rawNonce)을 Firebase 에 준다
+ *        (토큰을 가로채 다른 곳에서 다시 쓰지 못하게 — Firebase 가 요구한다).
+ *
+ * @param reauth  true 면 새로 로그인하지 않고 **지금 계정의 본인 확인**만 한다(계정 삭제 전).
+ * @returns {Promise<{ok, uid?, name?, authorizationCode?, error?, cancelled?}>}
+ *          authorizationCode — 계정 삭제 때 애플 토큰 철회(revoke)에 쓴다(5분 안에 한 번만 쓸 수 있다)
+ */
+export async function signInWithApple({ reauth = false } = {}) {
+  /* ---- 1. 네이티브 모듈 (여기서만) ---- */
+  let Apple;
+  let Crypto;
+  try {
+    [Apple, Crypto] = await Promise.all([import('expo-apple-authentication'), import('expo-crypto')]);
+  } catch (e) {
+    return { ok: false, error: '[A1] 이 앱에는 애플 로그인 기능이 들어 있지 않습니다. 최신 버전을 새로 설치해 주세요.' };
+  }
+  try {
+    if (!(await Apple.isAvailableAsync())) {
+      return { ok: false, error: '[A2] 이 기기에서는 애플 로그인을 쓸 수 없습니다(iOS 13 이상 필요).' };
+    }
+  } catch (e) {
+    return { ok: false, error: '[A10] 이 기기에서는 애플 로그인을 쓸 수 없습니다.' };
+  }
+
+  /* ---- 2. nonce ---- */
+  let rawNonce = '';
+  let hashed = '';
+  try {
+    const bytes = Crypto.getRandomBytes(32);
+    rawNonce = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    hashed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
+  } catch (e) {
+    return { ok: false, error: '[A3] 애플 로그인 준비에 실패했습니다. 다시 눌러 주세요.' };
+  }
+
+  /* ---- 3. 애플 로그인 창 ---- */
+  let cred;
+  try {
+    cred = await Apple.signInAsync({
+      requestedScopes: [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL],
+      nonce: hashed,
+    });
+  } catch (e) {
+    if (String(e?.code || '') === 'ERR_REQUEST_CANCELED') return { ok: false, cancelled: true, error: '' };
+    return { ok: false, error: `[A4] 애플 로그인 창에서 오류가 났습니다. (${String(e?.code || e?.message || e || '')})`.trim() };
+  }
+  if (!cred?.identityToken) {
+    return { ok: false, error: '[A5] 애플이 로그인 정보를 주지 않았습니다. 다시 눌러 주세요.' };
+  }
+  /* 이름은 애플이 **처음 한 번만** 준다 — 그때 받아 두지 않으면 다시는 못 받는다 */
+  const name = [cred.fullName?.familyName, cred.fullName?.givenName].filter(Boolean).join('').trim();
+
+  /* ---- 4. Firebase 계정으로 ---- */
+  try {
+    const [{ OAuthProvider, signInWithCredential, reauthenticateWithCredential, updateProfile }, { auth }] = await Promise.all([
+      import('firebase/auth'),
+      import('../../firebaseConfig'),
+    ]);
+    const fc = new OAuthProvider('apple.com').credential({ idToken: cred.identityToken, rawNonce });
+    if (reauth) {
+      if (!auth.currentUser) return { ok: false, error: '[A8] 지금은 로그인 상태가 아닙니다.' };
+      await reauthenticateWithCredential(auth.currentUser, fc);
+      return { ok: true, uid: auth.currentUser.uid, authorizationCode: cred.authorizationCode || '' };
+    }
+    const res = await signInWithCredential(auth, fc);
+    if (name && !res.user.displayName) await updateProfile(res.user, { displayName: name }).catch(() => {});
+    return { ok: true, uid: res.user.uid, name };
+  } catch (e) {
+    const code = String(e?.code || '');
+    if (reauth && /user-mismatch/.test(code)) {
+      return { ok: false, error: '[A9] 지금 로그인한 계정과 다른 애플 ID 입니다. Court 에 가입할 때 쓴 애플 ID 로 확인해 주세요.' };
+    }
+    /* 애플은 통과했고 Firebase 가 거부한 자리 — Firebase 콘솔에서 Apple 로그인을 켰는지 */
+    if (/operation-not-allowed/.test(code)) {
+      return { ok: false, error: '[A6] 애플 로그인이 아직 켜져 있지 않습니다(Firebase 설정). 운영자에게 알려 주세요.' };
+    }
+    return { ok: false, error: `[A7] 애플 로그인을 마치지 못했습니다.${code ? `\n(${code})` : ''}` };
+  }
+}
+
+/**
  * 카카오·네이버로 로그인한다 — 웹 로그인 창 → 우리 서버(socialAuth) → 커스텀 토큰.
  *
  * 네이티브 SDK 를 쓰지 않아서 새 빌드 없이 키만 들어오면 된다. 비밀값은 서버에만 있다.
@@ -457,4 +542,4 @@ async function finishSocial(back, provider, expectUid = '') {
   }
 }
 
-export default { signInWithGoogle, signInWithSocialWeb, handleLateSocialUrl, checkPendingSocial };
+export default { signInWithGoogle, signInWithApple, signInWithSocialWeb, handleLateSocialUrl, checkPendingSocial };

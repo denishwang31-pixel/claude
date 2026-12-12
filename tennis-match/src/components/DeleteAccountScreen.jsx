@@ -4,7 +4,8 @@
    화면이 하는 일
      1. 무엇이 지워지고 무엇이 남는지 먼저 보여 준다
      2. 회장이면 클럽이 누구에게 넘어가는지 이름으로 알려 준다
-     3. 본인 확인 — 이메일 가입은 비밀번호, 카카오·네이버·구글 가입은 그 회사로 한 번 더 로그인
+     3. 본인 확인 — 이메일 가입은 비밀번호, 카카오·네이버·구글·애플 가입은 그 회사로 한 번 더 로그인
+        (애플은 그때 받은 코드로 삭제 직전에 애플 토큰을 철회한다 — 애플 심사 요구사항)
         (소셜 계정은 Court 비밀번호가 없다. lib/accountDelete.js reauthMethod 머리말)
      4. "계정 삭제" 를 정확히 입력해야 버튼이 열린다
      5. 진행 중에는 어느 단계인지 보여 준다
@@ -19,8 +20,8 @@ import { useRouter } from 'expo-router';
 import {
   reauthenticate, deleteAuthUser, currentEmail, logout, sendReset,
 } from '../lib/auth';
-import { signInWithGoogle, signInWithSocialWeb } from '../lib/socialSignIn';
-import { unlinkSocial, revokeGoogle } from '../lib/socialUnlink';
+import { signInWithGoogle, signInWithApple, signInWithSocialWeb } from '../lib/socialSignIn';
+import { unlinkSocial, revokeGoogle, revokeApple } from '../lib/socialUnlink';
 import { auth } from '../../firebaseConfig';
 import {
   promoteToPresidents, handOverClub, closeEmptyClub, wipeMember, deleteUserDoc,
@@ -50,6 +51,7 @@ export function DeleteAccount({ clubId, me, members, flash }) {
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState('');
   const [googleToken, setGoogleToken] = useState('');   // 구글 연결 끊기(revoke)용
+  const [appleCode, setAppleCode] = useState('');       // 애플 토큰 철회(revoke)용 — 본인 확인 때 받는다
   const [unlinkNote, setUnlinkNote] = useState('');      // 연결을 못 끊었을 때 완료 화면에 남길 말
 
   /* 앱 안 로그인 화면(안드로이드 카카오·네이버) — 로그인 화면(app/login.jsx)과 같은 모양 */
@@ -66,9 +68,11 @@ export function DeleteAccount({ clubId, me, members, flash }) {
     setErr(''); setNote(''); setChecking(true);
     const r = method === 'google'
       ? await signInWithGoogle({ reauth: true })
-      : await signInWithSocialWeb(method, { openInApp, expectUid: me });
+      : method === 'apple'
+        ? await signInWithApple({ reauth: true })
+        : await signInWithSocialWeb(method, { openInApp, expectUid: me });
     setChecking(false);
-    if (r.ok && r.uid === me) { setGoogleToken(r.accessToken || ''); setVerifiedAt(Date.now()); return; }
+    if (r.ok && r.uid === me) { setGoogleToken(r.accessToken || ''); setAppleCode(r.authorizationCode || ''); setVerifiedAt(Date.now()); return; }
     if (r.error) setErr(r.error);
     else if (r.hint) setNote(r.hint);
   };
@@ -135,7 +139,8 @@ export function DeleteAccount({ clubId, me, members, flash }) {
             (서버가 누구인지 확인해야 한다). 못 끊어도 삭제는 계속하고 완료 화면에 알린다. */
       if (social) {
         setStep('unlink');
-        const u = method === 'google' ? await revokeGoogle(googleToken) : await unlinkSocial();
+        const u = method === 'google' ? await revokeGoogle(googleToken)
+          : method === 'apple' ? await revokeApple(appleCode) : await unlinkSocial();
         if (!u?.ok) { unlinkMsg = unlinkFailText(method); setUnlinkNote(unlinkMsg); }
       }
 

@@ -42,4 +42,18 @@ export async function revokeGoogle(accessToken) {
   }
 }
 
-export default { unlinkSocial, revokeGoogle };
+/** 애플 — 본인 확인 때 받은 authorizationCode 로 애플 토큰을 철회한다(애플 심사 요구사항: 계정 삭제 = 토큰 철회).
+ *  Firebase 가 대신 애플에 철회를 보낸다 — Firebase 콘솔의 Apple 설정에 팀 ID·키 ID·비공개 키(.p8)가 있어야 한다.
+ *  코드는 5분 안에 한 번만 쓸 수 있다(본인 확인 4분 안에 삭제하므로 맞다). */
+export async function revokeApple(authorizationCode) {
+  if (!authorizationCode) return { ok: false, error: 'no-code' };
+  try {
+    const [{ revokeAccessToken }, { auth }] = await Promise.all([import('firebase/auth'), import('../../firebaseConfig')]);
+    await revokeAccessToken(auth, authorizationCode);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e?.code || 'revoke') };
+  }
+}
+
+export default { unlinkSocial, revokeGoogle, revokeApple };

@@ -35,9 +35,9 @@ on:
         options: [android, ios, all]
         default: android
       profile:
-        description: '빌드 종류 (preview = 내부 테스트용 APK)'
+        description: '빌드 종류 (preview = 내부 테스트용 APK · production = 플레이 AAB / iOS 앱스토어·TestFlight · preview-ios-device = 등록한 아이폰 전용)'
         type: choice
-        options: [preview, production, development]
+        options: [preview, production, preview-ios-device, development]
         default: preview
       wait:
         description: '빌드가 끝날 때까지 기다리기 (20~40분. 끄면 링크만 받고 바로 끝난다)'
@@ -83,6 +83,26 @@ jobs:
           cache-dependency-path: tennis-match/package-lock.json
 
       - run: npm ci
+
+      # ⚠️ iOS 는 profile 에 따라 결과물이 다르다(eas.json).
+      #    preview     = 시뮬레이터용 — 아이폰에 설치할 수 없다(30분 굽고 못 쓰는 일을 막는다)
+      #    production  = 앱스토어·TestFlight 용 IPA (애플 개발자 계정 · expo.dev 에 iOS 인증서가 있어야 한다)
+      #    preview-ios-device = 기기 등록(UDID)한 아이폰에만 설치되는 내부 배포
+      - name: iOS 빌드 종류 확인
+        if: inputs.platform != 'android'
+        run: |
+          if [ "${{ inputs.profile }}" = "preview" ] || [ "${{ inputs.profile }}" = "development" ]; then
+            if [ "${{ inputs.platform }}" = "ios" ]; then
+              echo "::error::iOS 의 ${{ inputs.profile }} 은 시뮬레이터용이라 아이폰에 설치할 수 없습니다. 앱스토어·TestFlight 는 production, 등록한 아이폰에 바로 깔려면 preview-ios-device 로 돌려 주세요."
+              exit 1
+            fi
+            echo "::warning::all + ${{ inputs.profile }} — 안드로이드 APK 와 iOS 시뮬레이터용이 만들어집니다(아이폰 설치용 아님)."
+          fi
+          if [ "${{ inputs.profile }}" = "preview-ios-device" ] && [ "${{ inputs.platform }}" != "ios" ]; then
+            echo "::error::preview-ios-device 는 iOS 전용입니다. 대상을 ios 로 골라 주세요."
+            exit 1
+          fi
+          node -e "const a=require('./app.json').expo; if(!a.ios?.usesAppleSignIn){console.log('::error::app.json ios.usesAppleSignIn 이 꺼져 있습니다 — 애플 로그인 없이 카카오·네이버·구글만 있으면 심사 지침 4.8 로 반려됩니다.');process.exit(1)} if(!(a.plugins||[]).some(p=>(Array.isArray(p)?p[0]:p)==='expo-apple-authentication')){console.log('::error::app.json plugins 에 expo-apple-authentication 이 없습니다.');process.exit(1)} console.log('iOS: 애플 로그인 포함 · 번들 ID '+a.ios.bundleIdentifier+' · 빌드 번호 '+a.ios.buildNumber)"
 
       # ⚠️ 빌드 전에 검증을 돌린다.
       #    빌드는 30분이 걸리고 EAS 한도를 쓴다. 로직이 깨진 채로 구워서
@@ -241,7 +261,7 @@ jobs:
             echo "app.json 이 바뀌지 않았습니다(올릴 번호 없음)"
             exit 0
           fi
-          CODE=$(node -e "console.log(require('./app.json').expo.android.versionCode)")
+          CODE=$(node -e "const a=require('./app.json').expo; console.log('${{ inputs.platform }}'==='ios' ? 'iOS '+a.ios.buildNumber : '${{ inputs.platform }}'==='all' ? a.android.versionCode+' · iOS '+a.ios.buildNumber : a.android.versionCode)")
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app.json
@@ -273,10 +293,16 @@ jobs:
             echo ""
             echo "⭐ 그 화면의 **SHA-1 Fingerprint** 가 구글 로그인에 필요한 값입니다."
             echo ""
-            echo "**2. iOS 인데 Apple Developer 계정이 없다**"
+            echo "**2. iOS — 애플 인증서가 없다**"
             echo ""
-            echo "iOS 빌드는 Apple Developer Program(연 \$99) 없이는 안 됩니다."
-            echo "지금은 \`platform: android\` 로만 돌리세요."
+            echo "iOS 빌드는 Apple Developer Program(연 \$99) 가입과, expo.dev 에 iOS 인증서(배포 인증서·프로비저닝 프로필)가 있어야 합니다."
+            echo "비대화형이라 여기서는 애플 계정에 로그인할 수 없습니다. 처음 한 번은 아래 둘 중 하나로 만들어 두세요."
+            echo ""
+            echo "- https://expo.dev/accounts/denis-hwang/projects/tennis-match/credentials → **iOS** → 번들 ID \`com.donghyun.tennismatch\` 에 인증서 추가"
+            echo "- 또는 App Store Connect API 키를 expo.dev 계정에 등록해 두면 EAS 가 알아서 만든다"
+            echo ""
+            echo "⚠️ 애플 개발자 사이트의 App ID 에 **Sign In with Apple** 기능이 켜져 있어야 합니다(EAS 가 인증서를 만들 때 켜 준다)."
+            echo "\`preview-ios-device\` 는 설치할 아이폰의 기기 등록(UDID)이 먼저 필요합니다."
             echo ""
             echo "**3. EAS 무료 한도를 다 썼다**"
             echo ""

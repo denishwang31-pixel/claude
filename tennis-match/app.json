@@ -34,6 +34,7 @@
       "bundleIdentifier": "com.donghyun.tennismatch",
       "buildNumber": "1",
       "supportsTablet": true,
+      "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -47,7 +48,8 @@
           "icon": "./assets/notification-icon.png"
         }
       ],
-      "./plugins/withBrowserQueries"
+      "./plugins/withBrowserQueries",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": false

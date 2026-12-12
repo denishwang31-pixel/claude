@@ -46,7 +46,7 @@ import { LIVE_SOCIAL_CONFIG } from '../src/lib/socialConfig';
    때에만 안에서 await import() 한다 — 그 파일 머리말 참고. 여기서
    무심코 expo-auth-session 을 import 하면 앱이 시작도 못 하고 닫힌다.
    실제로 한 번 그렇게 됐다. 검사가 이걸 막고 있다. */
-import { signInWithGoogle, signInWithSocialWeb } from '../src/lib/socialSignIn';
+import { signInWithGoogle, signInWithApple, signInWithSocialWeb } from '../src/lib/socialSignIn';
 import { MIN_PW, loginErrorText, signupProblems, pwChecks, pwPolicyOk } from '../src/lib/loginText';
 import { MAIL_HINT } from '../src/lib/verify';
 import { TERMS, PRIVACY } from '../src/lib/legalText';
@@ -152,12 +152,9 @@ export default function Login() {
 
   const onSocial = async (p) => {
     setErr(''); setNote('');
-    if (p === PROVIDERS.APPLE) {
-      setErr(`${PROVIDER_SHORT[p]} 로그인은 아직 준비 중입니다.`);
-      return;
-    }
     setBusy(true);
-    const r = p === PROVIDERS.GOOGLE ? await signInWithGoogle() : await signInWithSocialWeb(p, {
+    /* 애플 — iOS 기본 창(애플 심사 지침 4.8, socialSignIn.signInWithApple) */
+    const r = p === PROVIDERS.APPLE ? await signInWithApple() : p === PROVIDERS.GOOGLE ? await signInWithGoogle() : await signInWithSocialWeb(p, {
       onWaiting: () => setNote(`${PROVIDER_SHORT[p]} 로그인 결과를 확인하는 중입니다… 잠시만 기다려 주세요.`),
       openInApp,
     });

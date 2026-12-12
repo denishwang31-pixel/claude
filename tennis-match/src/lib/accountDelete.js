@@ -187,7 +187,7 @@ export const DELETE_STEPS = [
    그래서 소셜 계정은 그 회사로 **한 번 더 로그인**해서 확인한다(같은 아이디일 때만 통과).
    ------------------------------------------------------------ */
 
-/** @returns 'anon' | 'password' | 'google' | 'kakao' | 'naver' | 'none' */
+/** @returns 'anon' | 'password' | 'google' | 'apple' | 'kakao' | 'naver' | 'none' */
 export function reauthMethod(user) {
   if (!user) return 'none';
   if (user.isAnonymous) return 'anon';
@@ -197,10 +197,11 @@ export function reauthMethod(user) {
   const ids = (user.providerData || []).map((p) => p?.providerId);
   if (ids.includes('password')) return 'password';
   if (ids.includes('google.com')) return 'google';
+  if (ids.includes('apple.com')) return 'apple';
   return 'none';
 }
 
-export const REAUTH_LABEL = { kakao: '카카오', naver: '네이버', google: '구글', password: '이메일' };
+export const REAUTH_LABEL = { kakao: '카카오', naver: '네이버', google: '구글', apple: 'Apple', password: '이메일' };
 
 /** Firebase 는 로그인한 지 5분이 지나면 계정 삭제를 거부한다 — 여유를 두고 4분 */
 export const REAUTH_FRESH_MS = 4 * 60 * 1000;

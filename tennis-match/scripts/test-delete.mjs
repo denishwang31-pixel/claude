@@ -289,5 +289,19 @@ if (blanks.length === 0) {
   console.log('  → 이 상태로 스토어에 올리면 안 됩니다. 앱 화면에도 경고가 뜹니다.');
 }
 
+console.log('[애플 로그인 계정 — 본인 확인 · 토큰 철회 (2026-12-12, 애플 심사 요구사항)]');
+{
+  eq(reauthMethod({ uid: 'abc', providerData: [{ providerId: 'apple.com' }] }), 'apple', '애플 가입 → 애플로 본인 확인');
+  eq(reauthMethod({ uid: 'abc', providerData: [{ providerId: 'apple.com' }, { providerId: 'password' }] }), 'password', '비밀번호가 있으면 비밀번호가 먼저');
+  ok(/Apple/.test(loginAccountText('apple')) && /Apple/.test(unlinkFailText('apple')), '애플도 지워지는 것·못 끊었을 때 안내에 이름이 나온다');
+  const scr = readFileSync(resolve(ROOT, 'src/components/DeleteAccountScreen.jsx'), 'utf8');
+  ok(/signInWithApple\(\{ reauth: true \}\)/.test(scr) && /setAppleCode\(r\.authorizationCode/.test(scr) && /revokeApple\(appleCode\)/.test(scr),
+    '삭제 화면: 애플로 본인 확인 → 받은 코드로 삭제 직전에 애플 토큰 철회');
+  const ul = readFileSync(resolve(ROOT, 'src/lib/socialUnlink.js'), 'utf8');
+  ok(/revokeAccessToken\(auth, authorizationCode\)/.test(ul) && !/^import .*firebase\/auth/m.test(ul), '토큰 철회는 Firebase revokeAccessToken (버튼을 누를 때 불러온다)');
+  ok(/애플/.test(PRIVACY) && /이메일 가리기/.test(PRIVACY) && /토큰을 철회/.test(PRIVACY), '개인정보처리방침에 애플 가입 시 받는 정보 · 삭제 때 토큰 철회');
+  ok(/국외 이전/.test(PRIVACY) && /Expo/.test(PRIVACY) && /미국/.test(PRIVACY), '개인정보처리방침에 국외 이전(Expo 알림 중계, 미국)');
+}
+
 console.log(`\n계정 삭제 테스트: ${pass} 통과 / ${fail} 실패`);
 if (fail) process.exit(1);
