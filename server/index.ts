@@ -2,19 +2,19 @@ import express from "express";
 import session from "express-session";
 import cors from "cors";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-import { appRouter } from "./routers";
-import { createContext } from "./_core/trpc";
-import { ENV } from "./_core/env";
+import { appRouter } from "./routers.js";
+import { createContext } from "./_core/trpc.js";
+import { ENV } from "./_core/env.js";
 import {
   upsertUser, getUserByOpenId, getUserByEmail, createEmailUser,
   getUserById, createAppLoginCode, consumeAppLoginCode,
   recordTermsAgreement, setAppleRefreshToken, createDeletionRequest,
-} from "./db";
-import { hashPassword, verifyPassword, isValidEmail, MAX_PASSWORD_LENGTH } from "./_core/password";
-import { makeAppleClientSecret, decodeAppleIdToken, encryptToken } from "./_core/appleAuth";
-import { LEGAL_DOCS, renderLegalHtml, legalPageShell, escapeHtml } from "../shared/legal";
-import { toSafeUser } from "./_core/safeUser";
-import type { User } from "../drizzle/schema";
+} from "./db.js";
+import { hashPassword, verifyPassword, isValidEmail, MAX_PASSWORD_LENGTH } from "./_core/password.js";
+import { makeAppleClientSecret, decodeAppleIdToken, encryptToken } from "./_core/appleAuth.js";
+import { LEGAL_DOCS, renderLegalHtml, legalPageShell, escapeHtml } from "../shared/legal.js";
+import { toSafeUser } from "./_core/safeUser.js";
+import type { User } from "../drizzle/schema.js";
 import rateLimit from "express-rate-limit";
 import connectPgSimple from "connect-pg-simple";
 import { randomBytes } from "crypto";

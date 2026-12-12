@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { getDb } from "./core";
+import { getDb } from "./core.js";
 
 // ── 정기결제·구독 감지 ─────────────────────────────────────────
 /** 같은 가맹점·비슷한 금액이 월 간격으로 반복되면 구독으로 판정한다.

@@ -10,5 +10,5 @@
     "baseUrl": "."
   },
   "include": ["server", "shared", "drizzle"],
-  "exclude": ["node_modules", "dist", "client"]
+  "exclude": ["node_modules", "dist", "client", "**/*.test.ts"]
 }

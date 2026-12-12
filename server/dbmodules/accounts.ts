@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { getDb } from "./core";
+import { getDb } from "./core.js";
 
 // ── 계좌(결제수단) 표시/숨김 관리 ──────────────────────────────
 /** 결제수단(카드/은행/페이) 목록 + 거래수·합계·숨김 여부.

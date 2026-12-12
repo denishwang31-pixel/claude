@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { randomBytes } from "crypto";
-import { getDb } from "./core";
+import { getDb } from "./core.js";
 
 // ── 가족 공유 그룹 ─────────────────────────────────────────────
 /** 사용자가 그룹에 속하면 그룹 소유자의 userId를, 아니면 자기 자신을 반환.

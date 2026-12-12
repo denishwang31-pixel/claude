@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
-import { InsertUser, InsertUserSettings, transactions, userSettings, users } from "../../drizzle/schema";
-import { ENV } from "../_core/env";
-import { getDb } from "./core";
+import { InsertUser, InsertUserSettings, transactions, userSettings, users } from "../../drizzle/schema.js";
+import { ENV } from "../_core/env.js";
+import { getDb } from "./core.js";
 import { randomBytes } from "crypto";
 
 // ── 사용자 ─────────────────────────────────────────────────────

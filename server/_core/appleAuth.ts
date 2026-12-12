@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createPrivateKey, randomBytes, sign } from "crypto";
-import { ENV } from "./env";
+import { ENV } from "./env.js";
 
 // Apple "Sign in with Apple" 은 다른 소셜과 달리 client_secret 을 정적 문자열이 아니라
 // ES256(P-256)으로 서명한 JWT 로 만들어야 한다. 외부 JWT 라이브러리 없이 Node 내장

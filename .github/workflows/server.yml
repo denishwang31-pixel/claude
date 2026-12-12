@@ -1,0 +1,45 @@
+name: 서버 빌드 검증
+
+# 배포 플랫폼(Render/Railway)이 실행하는 `npm run build`(웹 빌드 + 서버 타입 검사·컴파일)가
+# 통과하는지 매 푸시마다 확인한다. (배포는 하지 않는다)
+on:
+  push:
+    paths:
+      - "server/**"
+      - "shared/**"
+      - "drizzle/**"
+      - "client/**"
+      - "tsconfig*.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/server.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: npm run build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 단위 테스트
+        run: npm test
+
+      - name: 프로덕션 빌드 (웹 + 서버)
+        run: npm run build
+
+      - name: 서버 진입점 확인
+        run: test -f dist/server/index.js

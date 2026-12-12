@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import {
   getDb, rebakeAutoCategories, OLD_CATEGORY_REMAP, remapOldCategory,
   categoryToRuleType, APP_L3_CATEGORIES, buildEffectiveCategoryExpr,
-} from "./core";
+} from "./core.js";
 
 /**
  * 활성 매핑 규칙을 거래에 매칭해 그 결과를 ruleCategory 컬럼에 굳힌다.

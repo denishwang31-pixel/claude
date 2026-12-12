@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { router, protectedProcedure } from "./_core/trpc";
+import { router, protectedProcedure } from "./_core/trpc.js";
 import {
   hasAgreedCurrentTerms, recordTermsAgreement, getDeletionInfo, deleteUserAccount, getAppleRefreshToken,
-} from "./db";
-import { decryptToken, revokeAppleToken } from "./_core/appleAuth";
-import { LEGAL_VERSION } from "../shared/legal";
+} from "./db.js";
+import { decryptToken, revokeAppleToken } from "./_core/appleAuth.js";
+import { LEGAL_VERSION } from "../shared/legal.js";
 
 // ── 계정: 약관 동의 · 회원 탈퇴 ────────────────────────────────
 export const accountRouter = router({

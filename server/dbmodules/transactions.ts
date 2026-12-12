@@ -1,10 +1,10 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { InsertTransaction, transactions } from "../../drizzle/schema";
+import { InsertTransaction, transactions } from "../../drizzle/schema.js";
 import {
   getDb, buildEffectiveCategoryExpr, buildFiltersSQL, ownerSQL, dateRangeSQL,
   bakeMissingAutoCategories, SAVINGS_CATS, TRANSFER_CATS, TRANSFER_TX_TYPES,
   TRANSFER_PAYMENT_KEYWORDS, OWNERS, APP_L3_CATEGORIES,
-} from "./core";
+} from "./core.js";
 
 // ── 항목별 제외 관리 ───────────────────────────────────────────
 

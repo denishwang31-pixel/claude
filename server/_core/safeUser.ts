@@ -1,4 +1,4 @@
-import type { User } from "../../drizzle/schema";
+import type { User } from "../../drizzle/schema.js";
 
 // 세션·API 응답에 실려도 되는 사용자 필드만 화이트리스트로 뽑는다.
 // (특히 passwordHash 는 절대 밖으로 나가면 안 된다 — 오프라인 크래킹 위험.)

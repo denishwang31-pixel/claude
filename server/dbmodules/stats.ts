@@ -2,8 +2,8 @@ import { sql } from "drizzle-orm";
 import {
   getDb, buildEffectiveCategoryExpr, ownerSQL, dateRangeSQL,
   SAVINGS_CATS, TRANSFER_CATS, INCOME_DETAILED,
-} from "./core";
-import { getCategoryRules } from "./rules";
+} from "./core.js";
+import { getCategoryRules } from "./rules.js";
 
 /** 월별 수입/지출 집계 */
 export async function getMonthlyStats(

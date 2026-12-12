@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { scryptSync } from "crypto";
-import { hashPassword, verifyPassword, isValidEmail } from "./password";
-import { crossedThresholds } from "../db";
+import { hashPassword, verifyPassword, isValidEmail } from "./password.js";
+import { crossedThresholds } from "../db.js";
 
 describe("비밀번호 해싱", () => {
   it("라운드트립: 맞으면 true, 틀리면 false", async () => {

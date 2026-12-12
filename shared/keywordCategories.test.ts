@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyByKeywords, buildKeywordCaseSQL, KEYWORD_CATEGORY_RULES } from "./keywordCategories";
+import { classifyByKeywords, buildKeywordCaseSQL, KEYWORD_CATEGORY_RULES } from "./keywordCategories.js";
 
 describe("가맹점 키워드 자동분류", () => {
   const cases: [string, string][] = [

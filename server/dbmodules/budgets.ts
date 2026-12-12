@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { getDb, buildEffectiveCategoryExpr } from "./core";
+import { getDb, buildEffectiveCategoryExpr } from "./core.js";
 
 // ── 예산 목표 & 임계치 알림 ────────────────────────────────────
 export const BUDGET_THRESHOLDS = [50, 80, 90, 100];

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
-import { accountRouter } from "./accountRouter";
-import { systemRouter } from "./_core/systemRouter";
+import { router, publicProcedure, protectedProcedure } from "./_core/trpc.js";
+import { accountRouter } from "./accountRouter.js";
+import { systemRouter } from "./_core/systemRouter.js";
 import {
   getMonthlyStats,
   getCategoryStats,
@@ -57,8 +57,8 @@ import {
   joinGroup,
   leaveGroup,
   regenerateInviteCode,
-} from "./db";
-import { getDb } from "./db";
+} from "./db.js";
+import { getDb } from "./db.js";
 import { sql } from "drizzle-orm";
 
 // 날짜 관련 입력은 raw SQL 에 들어가므로 형식을 강제한다(SQL 인젝션 이중 방어).

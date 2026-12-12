@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import { getDb } from "./core";
-import { LEGAL_VERSION } from "../../shared/legal";
+import { getDb } from "./core.js";
+import { LEGAL_VERSION } from "../../shared/legal.js";
 
 // ── 약관 동의 ──────────────────────────────────────────────────
 /** 현재 버전 약관에 동의했는가 */

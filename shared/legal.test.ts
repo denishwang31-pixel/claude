@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fillLegal, BLANK, renderLegalHtml, PRIVACY_POLICY, TERMS_OF_SERVICE, LEGAL_INFO } from "./legal";
+import { fillLegal, BLANK, renderLegalHtml, PRIVACY_POLICY, TERMS_OF_SERVICE, LEGAL_INFO } from "./legal.js";
 
 describe("약관 자리표시자", () => {
   it("빈 값은 빈칸 표시로 남긴다 (운영자 이름·리전 등은 비워 둠)", () => {

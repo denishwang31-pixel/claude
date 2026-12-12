@@ -1,8 +1,8 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
-import { upsertUser, getUserByOpenId, getDataUserId } from "../db";
-import { ENV } from "./env";
-import { toSafeUser, type SafeUser } from "./safeUser";
+import { upsertUser, getUserByOpenId, getDataUserId } from "../db.js";
+import { ENV } from "./env.js";
+import { toSafeUser, type SafeUser } from "./safeUser.js";
 
 declare module "express-session" {
   interface SessionData {

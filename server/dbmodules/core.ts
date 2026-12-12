@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { ENV } from "../_core/env";
-import { buildKeywordCaseSQL } from "../../shared/keywordCategories";
+import { ENV } from "../_core/env.js";
+import { buildKeywordCaseSQL } from "../../shared/keywordCategories.js";
 
 const DB_URL = process.env.DATABASE_URL ?? "postgres://budget:budget123@localhost:5432/household_budget";
 
@@ -196,7 +196,7 @@ async function runAutoMigrations(db: ReturnType<typeof drizzle>) {
       `SELECT DISTINCT "userId" AS uid FROM transactions LIMIT 50`
     ))) as any[];
     // transactions.ts 는 core 를 임포트하므로 정적 임포트 시 순환 → 런타임 동적 임포트.
-    const { runAutoExclusions } = await import("./transactions");
+    const { runAutoExclusions } = await import("./transactions.js");
     for (const row of users) {
       runAutoExclusions(Number(row.uid))
         .then((r) => {
@@ -227,7 +227,7 @@ async function runAutoMigrations(db: ReturnType<typeof drizzle>) {
     ))) as any[];
     if (needBake.length > 0) {
       // rules.ts 는 core 를 임포트하므로 정적 임포트 시 순환이 된다 → 런타임 동적 임포트.
-      const { bakeRuleCategories } = await import("./rules");
+      const { bakeRuleCategories } = await import("./rules.js");
       for (const row of needBake) {
         // 블로킹하지 않도록 백그라운드로 — 실패해도 서버 시작에는 영향 없음
         bakeRuleCategories(Number(row.uid)).catch((e) =>

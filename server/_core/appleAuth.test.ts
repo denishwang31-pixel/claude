@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { encryptToken, decryptToken } from "./appleAuth";
+import { encryptToken, decryptToken } from "./appleAuth.js";
 
 describe("애플 refresh_token 암호화 보관", () => {
   it("암호화 → 복호화 왕복", () => {
