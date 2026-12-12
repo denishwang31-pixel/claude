@@ -87,7 +87,7 @@ jobs:
           echo ""
           echo "== 지금 상태 =="
           gcloud firestore databases describe --database='(default)' --project="$P" \
-            --format='table[box](pointInTimeRecoveryEnablement:label=되돌리기_PITR,earliestVersionTime:label=가장_이른_시각_UTC,versionRetentionPeriod:label=보관)' || FAIL=1
+            --format='table[box](locationId:label=위치,pointInTimeRecoveryEnablement:label=되돌리기_PITR,earliestVersionTime:label=가장_이른_시각_UTC,versionRetentionPeriod:label=보관)' || FAIL=1
           echo "매일 백업 일정:"
           gcloud firestore backups schedules list --database='(default)' --project="$P" --format='table(dailyRecurrence:label=매일,retention:label=보관)' || FAIL=1
           echo "만들어진 백업(최근):"
