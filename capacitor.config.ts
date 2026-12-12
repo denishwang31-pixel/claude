@@ -22,6 +22,14 @@ const config: CapacitorConfig = {
     LocalNotifications: {
       iconColor: "#0F8A5F",
     },
+    // Android 15+(targetSdk 35 이상)는 edge-to-edge 가 강제된다. index.html 의 viewport 에
+    // viewport-fit=cover 가 없으므로 Capacitor 가 웹뷰를 시스템 바 안쪽으로 배치한다
+    // (상태바·내비게이션 바에 화면이 가려지지 않음). 나중에 전체 화면 디자인을 하려면
+    // viewport-fit=cover + CSS 의 --safe-area-inset-* 변수로 여백을 직접 처리한다.
+    SystemBars: {
+      insetsHandling: "css",
+      initialViewportFitValueHint: "auto",
+    },
   },
   ios: {
     contentInset: "always",

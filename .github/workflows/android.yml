@@ -42,8 +42,13 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          # Capacitor 8 (AGP 8.13) 은 JDK 21 이 필요하다
+          java-version: 21
           cache: gradle
+
+      # 커밋된 gradle-wrapper.jar 가 Gradle 공식 배포본과 같은지 체크섬 검증 (변조된 래퍼 실행 방지)
+      - name: Gradle 래퍼 검증
+        uses: gradle/actions/wrapper-validation@v4
 
       - name: 의존성 설치
         run: npm ci
