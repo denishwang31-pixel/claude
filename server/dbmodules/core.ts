@@ -246,7 +246,12 @@ export async function getDb() {
       // connect_timeout/idle_timeout이 없으면 DB가 꺼져있거나 방화벽에
       // 막힌 경우 OS 수준 TCP 재시도로 수십 초~수 분간 무한정 멈출 수
       // 있다 — 최대 8초 안에 확실히 실패하도록 명시.
-      const client = postgres(DB_URL, { connect_timeout: 8, idle_timeout: 20 });
+      const client = postgres(DB_URL, {
+        connect_timeout: 8,
+        idle_timeout: 20,
+        // 자동 마이그레이션의 IF NOT EXISTS 가 내는 "already exists, skipping" NOTICE 는 로그에 남기지 않는다
+        onnotice: () => {},
+      });
       _db = drizzle(client);
       await runAutoMigrations(_db);
     } catch (error) {
