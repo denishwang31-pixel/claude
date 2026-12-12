@@ -8,11 +8,15 @@ export const trpc = createTRPCReact<AppRouter>();
 // ── 서버 주소 ──────────────────────────────────────────────────
 // 앱(Capacitor)은 화면이 앱 내부(https://localhost / capacitor://localhost)에서 열리므로
 // 상대경로 "/trpc"가 서버로 가지 못한다. 서버 주소는 다음 우선순위로 정한다:
-//   1) 앱 안에서 사용자가 입력한 주소(localStorage) — APK 재빌드 없이 서버 변경 가능
-//   2) 빌드 시 주입한 VITE_API_URL
+//   1) 빌드 시 주입한 VITE_API_URL — 스토어 빌드. 이때는 '서버 설정' 화면 자체를 숨기고,
+//      예전에 저장된 값이 있어도 무시한다(사용자가 고칠 수 없는 잘못된 주소에 갇히지 않도록).
+//   2) 앱 안에서 사용자가 입력한 주소(localStorage) — 테스트용 APK 에서 재빌드 없이 서버 지정
 //   3) 빈 값 = 상대경로(웹 배포·로컬 개발: 기존 동작 그대로)
 const SERVER_URL_KEY = "serverUrl";
 const BUILD_API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+
+/** 빌드에 서버 주소가 내장돼 있는가(스토어 빌드) → '서버 설정' 비노출 */
+export const hasBuiltInServer = BUILD_API_URL.length > 0;
 
 function normalize(url: string): string {
   return url.trim().replace(/\/+$/, "");
@@ -39,7 +43,7 @@ export function setSavedServerUrl(url: string): void {
 
 /** 현재 요청에 쓰일 서버 주소(호출 시점마다 계산 → 설정 변경 즉시 반영) */
 export function getApiBase(): string {
-  return getSavedServerUrl() || BUILD_API_URL;
+  return hasBuiltInServer ? BUILD_API_URL : getSavedServerUrl();
 }
 
 /** 네이티브 앱인데 서버 주소가 정해지지 않은 상태 → 로그인 화면에서 입력 받아야 함 */

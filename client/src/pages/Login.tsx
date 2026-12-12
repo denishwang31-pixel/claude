@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { trpc, apiUrl, getApiBase, getSavedServerUrl, setSavedServerUrl, needsServerUrl } from "../lib/trpc";
+import {
+  trpc, apiUrl, getApiBase, getSavedServerUrl, setSavedServerUrl, needsServerUrl, hasBuiltInServer,
+} from "../lib/trpc";
 import { toast } from "sonner";
 
 type Mode = "login" | "register";
@@ -164,7 +166,8 @@ export default function Login() {
           ))}
         </div>
 
-        {/* 서버 주소 설정 — 앱(APK)은 재빌드 없이 여기서 서버를 지정한다 */}
+        {/* 서버 주소 설정 — 테스트용 APK 에서만 노출. 스토어 빌드(VITE_API_URL 내장)는 렌더링 안 함 */}
+        {!hasBuiltInServer && (
         <div className="mt-6 pt-4 border-t border-cream-100">
           {!showServer ? (
             <button
@@ -209,6 +212,7 @@ export default function Login() {
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );
