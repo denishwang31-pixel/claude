@@ -4,6 +4,8 @@ import {
   trpc, apiUrl, getApiBase, getSavedServerUrl, setSavedServerUrl, needsServerUrl, hasBuiltInServer,
 } from "../lib/trpc";
 import { toast } from "sonner";
+import { ConsentCheckbox } from "../components/TermsConsent";
+import { LegalModal, LegalLinks, type LegalSlug } from "../components/LegalModal";
 
 type Mode = "login" | "register";
 
@@ -21,6 +23,8 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [agree, setAgree] = useState(false);
+  const [legal, setLegal] = useState<LegalSlug | null>(null);
   // 앱(네이티브)에서 서버 주소가 아직 없으면 설정 패널을 먼저 펼쳐 보여준다.
   const [showServer, setShowServer] = useState(needsServerUrl());
   const [serverInput, setServerInput] = useState(getSavedServerUrl() || getApiBase());
@@ -52,6 +56,7 @@ export default function Login() {
       setShowServer(true);
       return toast.error("먼저 서버 주소를 설정하세요.");
     }
+    if (mode === "register" && !agree) return toast.error("이용약관과 개인정보처리방침에 동의해 주세요.");
     setLoading(true);
     try {
       const res = await fetch(apiUrl(`/auth/${mode}`), {
@@ -59,7 +64,7 @@ export default function Login() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify(
-          mode === "register" ? { email, password, name } : { email, password }
+          mode === "register" ? { email, password, name, agreeTerms: agree } : { email, password }
         ),
       });
       const data = await res.json().catch(() => ({}));
@@ -129,9 +134,10 @@ export default function Login() {
             autoComplete={mode === "register" ? "new-password" : "current-password"}
             className="w-full px-3 py-2.5 rounded-lg border border-cream-200 text-sm focus:outline-none focus:ring-2 focus:ring-cream-400"
           />
+          {mode === "register" && <ConsentCheckbox checked={agree} onChange={setAgree} />}
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || (mode === "register" && !agree)}
             className="w-full py-2.5 rounded-lg bg-cream-700 text-white text-sm font-semibold hover:bg-cream-800 transition-colors disabled:opacity-60"
           >
             {loading ? "처리 중…" : mode === "login" ? "로그인" : "회원가입"}
@@ -165,6 +171,13 @@ export default function Login() {
             </button>
           ))}
         </div>
+        {/* 소셜 첫 가입자는 로그인 직후 약관 동의 화면을 거친다(AuthGate) */}
+        <p className="text-xs text-cream-400 text-center mt-3">
+          소셜 계정으로 처음 시작하면 약관 동의 후 가입됩니다.
+          <br />
+          <LegalLinks onOpen={setLegal} className="text-cream-500" />
+        </p>
+        {legal && <LegalModal slug={legal} onClose={() => setLegal(null)} />}
 
         {/* 서버 주소 설정 — 테스트용 APK 에서만 노출. 스토어 빌드(VITE_API_URL 내장)는 렌더링 안 함 */}
         {!hasBuiltInServer && (

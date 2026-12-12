@@ -57,7 +57,6 @@ describe("연도 없는 날짜 해석(연말·연초)", () => {
   it("오늘보다 미래면 작년으로", () => {
     // 오늘을 1월 5일로 고정
     const RealDate = Date;
-    // @ts-expect-error 테스트용 Date 고정
     global.Date = class extends RealDate {
       constructor(...args: unknown[]) {
         // @ts-expect-error

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { accountRouter } from "./accountRouter";
 import { systemRouter } from "./_core/systemRouter";
 import {
   getMonthlyStats,
@@ -648,6 +649,7 @@ const budgetRouter = router({
 export const appRouter = router({
   system: systemRouter,
   budget: budgetRouter,
+  account: accountRouter,
 });
 
 export type AppRouter = typeof appRouter;

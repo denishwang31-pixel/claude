@@ -11,3 +11,4 @@ export * from "./dbmodules/budgets";
 export * from "./dbmodules/subscriptions";
 export * from "./dbmodules/accounts";
 export * from "./dbmodules/groups";
+export * from "./dbmodules/account";

@@ -119,6 +119,17 @@ async function runAutoMigrations(db: ReturnType<typeof drizzle>) {
     `CREATE INDEX IF NOT EXISTS "transactions_userId_txDate_idx" ON transactions ("userId", "txDate")`,
     `CREATE INDEX IF NOT EXISTS "transactions_userId_paymentMethod_idx" ON transactions ("userId", "paymentMethod")`,
     `CREATE INDEX IF NOT EXISTS "excluded_userId_txId_idx" ON excluded_transactions ("userId", "transactionId")`,
+    // 약관 동의 기록 + 애플 토큰(탈퇴 시 철회용, 암호문)
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS "termsAgreedAt" timestamp`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS "termsVersion" varchar(16)`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS "appleRefreshToken" text`,
+    // 웹 계정 삭제 요청
+    `CREATE TABLE IF NOT EXISTS deletion_requests (
+       id serial PRIMARY KEY,
+       email varchar(320) NOT NULL,
+       message text,
+       "createdAt" timestamp NOT NULL DEFAULT NOW()
+     )`,
     // 1회성 마이그레이션 추적 테이블
     `CREATE TABLE IF NOT EXISTS app_migrations (key varchar(64) PRIMARY KEY, "appliedAt" timestamp NOT NULL DEFAULT NOW())`,
   ];

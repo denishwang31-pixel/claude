@@ -28,6 +28,11 @@ export const users = pgTable("users", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  // 이용약관·개인정보처리방침 동의 시각/버전 (shared/legal.ts LEGAL_VERSION)
+  termsAgreedAt: timestamp("termsAgreedAt"),
+  termsVersion: varchar("termsVersion", { length: 16 }),
+  // 애플 로그인 refresh_token (AES-GCM 암호문) — 회원 탈퇴 시 애플 토큰 철회용
+  appleRefreshToken: text("appleRefreshToken"),
 });
 
 export type User = typeof users.$inferSelect;
@@ -148,4 +153,12 @@ export const categoryRules = pgTable("category_rules", {
   isActive: integer("isActive").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+
+// 웹 계정 삭제 요청(앱을 지운 사용자 등) — 운영자가 확인 후 처리하고 행을 지운다.
+export const deletionRequests = pgTable("deletion_requests", {
+  id: serial("id").primaryKey(),
+  email: varchar("email", { length: 320 }).notNull(),
+  message: text("message"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
 });

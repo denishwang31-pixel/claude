@@ -8,9 +8,11 @@ import { ENV } from "./_core/env";
 import {
   upsertUser, getUserByOpenId, getUserByEmail, createEmailUser,
   getUserById, createAppLoginCode, consumeAppLoginCode,
+  recordTermsAgreement, setAppleRefreshToken, createDeletionRequest,
 } from "./db";
 import { hashPassword, verifyPassword, isValidEmail, MAX_PASSWORD_LENGTH } from "./_core/password";
-import { makeAppleClientSecret, decodeAppleIdToken } from "./_core/appleAuth";
+import { makeAppleClientSecret, decodeAppleIdToken, encryptToken } from "./_core/appleAuth";
+import { LEGAL_DOCS, renderLegalHtml, legalPageShell, escapeHtml } from "../shared/legal";
 import { toSafeUser } from "./_core/safeUser";
 import type { User } from "../drizzle/schema";
 import rateLimit from "express-rate-limit";
@@ -125,6 +127,68 @@ app.use(["/auth/login", "/auth/register", "/auth/app-exchange"], authLimiter);
 // ── 헬스 체크 — 앱의 '서버 주소 설정'에서 연결 확인용 ───────────
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "household-budget" });
+});
+
+// ── 개인정보처리방침 · 이용약관 · 계정 삭제 안내 (스토어 등록용 공개 URL) ──
+// 앱 안 화면과 같은 내용(shared/legal.ts)을 서버가 독립 HTML 로 제공한다.
+app.get("/privacy", (_req, res) => {
+  res.type("html").send(renderLegalHtml(LEGAL_DOCS.privacy));
+});
+app.get("/terms", (_req, res) => {
+  res.type("html").send(renderLegalHtml(LEGAL_DOCS.terms));
+});
+
+// Google Play '계정 삭제 URL' 요건: 앱을 지운 사용자도 웹에서 삭제를 요청할 수 있어야 한다.
+function accountDeletePage(notice = ""): string {
+  return legalPageShell("계정 삭제", `
+<h1>계정 및 데이터 삭제</h1>
+<p class="muted">우리집 가계부</p>
+${notice ? `<p class="notice">${notice}</p>` : ""}
+<h2>1. 앱 또는 웹에서 바로 삭제 (권장)</h2>
+<ul>
+  <li>앱: 로그인 → <b>[계정]</b> 탭 → <b>[회원 탈퇴]</b></li>
+  <li>웹: <a href="/">우리집 가계부 웹</a>에 로그인 → <b>[계정]</b> 탭 → <b>[회원 탈퇴]</b></li>
+</ul>
+<p>탈퇴하면 즉시 아래 정보가 삭제되며 되돌릴 수 없습니다.</p>
+<ul>
+  <li>계정 정보(이메일, 이름, 비밀번호, 소셜 로그인 식별자)</li>
+  <li>거래 내역, 분류 규칙, 예산·예산 알림, 화면 설정, 숨긴 계좌, 제외 표시</li>
+  <li>가족 그룹 구성원 정보 — 그룹 소유자는 그룹을 다른 구성원에게 넘기거나 그룹 가계부를 삭제하는 것 중 선택합니다.</li>
+  <li>애플로 로그인한 경우 애플 계정 연결(토큰)도 해제합니다.</li>
+</ul>
+<h2>2. 로그인할 수 없다면 삭제 요청</h2>
+<p>가입한 이메일을 남겨 주시면 본인 확인 후 처리하고 결과를 이메일로 알려 드립니다. 요청 기록은 처리 후 파기합니다.</p>
+<form method="post" action="/account/delete">
+  <label for="email">가입한 이메일</label>
+  <input id="email" name="email" type="email" required maxlength="320" autocomplete="email">
+  <label for="message">로그인 방법·추가 내용 (선택)</label>
+  <textarea id="message" name="message" rows="3" maxlength="1000" placeholder="예: 카카오로 가입했습니다"></textarea>
+  <button type="submit">삭제 요청 보내기</button>
+</form>`);
+}
+const deletionRequestLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => res.status(429).type("html").send(accountDeletePage("요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.")),
+});
+app.get("/account/delete", (_req, res) => {
+  res.type("html").send(accountDeletePage());
+});
+app.post("/account/delete", deletionRequestLimiter, async (req, res) => {
+  const email = String(req.body?.email ?? "").trim().toLowerCase();
+  const message = String(req.body?.message ?? "").trim().slice(0, 1000) || null;
+  if (!isValidEmail(email)) {
+    return res.status(400).type("html").send(accountDeletePage("이메일 형식이 올바르지 않습니다."));
+  }
+  try {
+    await createDeletionRequest(email, message);
+    res.type("html").send(accountDeletePage(`삭제 요청이 접수되었습니다(${escapeHtml(email)}). 본인 확인 후 처리 결과를 이메일로 알려 드립니다.`));
+  } catch (err) {
+    console.error("[Account] deletion request error:", err);
+    res.status(500).type("html").send(accountDeletePage("요청을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."));
+  }
 });
 
 // ── 네이티브 앱 소셜 로그인 핸드오프 ───────────────────────────
@@ -250,9 +314,12 @@ app.post("/auth/register", async (req, res) => {
     if (!isValidEmail(email)) return res.status(400).json({ error: "이메일 형식이 올바르지 않습니다." });
     if (password.length < 8) return res.status(400).json({ error: "비밀번호는 8자 이상이어야 합니다." });
     if (password.length > MAX_PASSWORD_LENGTH) return res.status(400).json({ error: `비밀번호는 ${MAX_PASSWORD_LENGTH}자 이하여야 합니다.` });
+    // 가입 시 이용약관·개인정보처리방침 동의 필수 (서버에서도 강제)
+    if (req.body?.agreeTerms !== true) return res.status(400).json({ error: "이용약관과 개인정보처리방침에 동의해 주세요." });
 
     const created = await createEmailUser({ email, passwordHash: await hashPassword(password), name });
     if (!created) return res.status(409).json({ error: "이미 가입된 이메일입니다." });
+    await recordTermsAgreement(created.id);
 
     await loginSession(req, created);
     res.json({ success: true, user: { id: created.id, name: created.name, email: created.email } });
@@ -420,7 +487,7 @@ app.post("/auth/apple/callback", async (req, res) => {
         redirect_uri: ENV.appleRedirectUri,
       }),
     });
-    const tokenData = (await tokenRes.json()) as { id_token?: string; error?: string };
+    const tokenData = (await tokenRes.json()) as { id_token?: string; refresh_token?: string; error?: string };
     if (!tokenData.id_token) throw new Error("Token error: " + tokenData.error);
 
     const claims = decodeAppleIdToken(tokenData.id_token);
@@ -444,6 +511,11 @@ app.post("/auth/apple/callback", async (req, res) => {
     if (claims.email) upsert.email = claims.email;
     await upsertUser(upsert);
     const user = await getUserByOpenId(openId);
+    // 탈퇴 시 철회할 수 있도록 refresh_token 을 암호화해 보관 (실패해도 로그인은 진행)
+    if (user && tokenData.refresh_token) {
+      await setAppleRefreshToken(user.id, encryptToken(tokenData.refresh_token)).catch((e) =>
+        console.warn("[Auth] store Apple token failed:", e instanceof Error ? e.message : e));
+    }
     await finishOAuth(req, res, user);
   } catch (err) {
     console.error("[Auth] Apple callback error:", err);

@@ -13,6 +13,7 @@ import { BudgetTab } from "../components/tabs/BudgetTab";
 import { SubscriptionTab } from "../components/tabs/SubscriptionTab";
 import { AccountsTab } from "../components/tabs/AccountsTab";
 import { FamilyTab } from "../components/tabs/FamilyTab";
+import { AccountTab } from "../components/tabs/AccountTab";
 import { ReportPanel } from "../components/ReportPanel";
 import { SmsImportModal } from "../components/SmsImportModal";
 import { AppHeader } from "../components/AppHeader";
@@ -27,7 +28,7 @@ import { toast } from "sonner";
 
 const EMPTY_DATE: DateParts = { y: "", m: "", d: "" };
 
-type Tab = "dashboard" | "monthly" | "category" | "transactions" | "mapping" | "budget" | "subscription" | "accounts" | "family";
+type Tab = "dashboard" | "monthly" | "category" | "transactions" | "mapping" | "budget" | "subscription" | "accounts" | "family" | "account";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "dashboard",    label: "대시보드" },
@@ -39,6 +40,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "accounts",     label: "계좌" },
   { id: "family",       label: "가족" },
   { id: "mapping",      label: "매핑 규칙" },
+  { id: "account",      label: "계정" },
 ];
 
 export default function Home() {
@@ -294,6 +296,7 @@ export default function Home() {
         {activeTab === "accounts" && <AccountsTab />}
         {activeTab === "family" && <FamilyTab />}
         {activeTab === "mapping" && <MappingRulesTab />}
+        {activeTab === "account" && <AccountTab />}
       </main>
 
       {/* 진단 결과 모달 */}
