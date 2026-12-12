@@ -43,7 +43,6 @@
     "express-rate-limit": "^8.6.0",
     "express-session": "^1.18.0",
     "lucide-react": "^0.460.0",
-    "mysql2": "^3.11.0",
     "postgres": "^3.4.9",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -51,7 +50,7 @@
     "sonner": "^1.7.0",
     "tailwind-merge": "^2.5.4",
     "wouter": "^3.3.5",
-    "xlsx": "^0.18.5",
+    "xlsx": "npm:@e965/xlsx@0.20.3",
     "zod": "^3.23.8"
   },
   "devDependencies": {

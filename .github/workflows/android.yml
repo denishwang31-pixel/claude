@@ -48,6 +48,11 @@ jobs:
       - name: 의존성 설치
         run: npm ci
 
+      # 설치된 패키지의 레지스트리 서명·빌드 출처 증명(provenance) 검증 — 공급망 변조 탐지
+      # (xlsx 는 SheetJS 공식 빌드를 npm 에 재배포한 @e965/xlsx 를 별칭으로 사용)
+      - name: 패키지 서명·출처 검증
+        run: npm audit signatures
+
       - name: 단위 테스트
         run: npm test
 
