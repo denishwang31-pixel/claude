@@ -1,0 +1,29 @@
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+.DS_Store
+# Firebase 웹 설정은 비밀이 아니지만, 새 프로젝트 값은 .env 로 넣는다(아래 EXPO_PUBLIC_FIREBASE_*)
+.env
+.env.*
+!.env.example
+# Cloud Functions 환경변수 — 발급키가 들어가므로 커밋 금지
+functions/.env
+functions/.env.*
+!functions/.env.example
+firestore-debug.log
+firebase-debug.log
+ui-debug.log
+.firebaserc
+# expo prebuild 결과물 — 매번 새로 만든다(CI 빌드 검증도 prebuild 로 만든다)
+android/
+ios/
+# ---- 서비스 계정 키 — 절대 커밋 금지 (Firestore 전체 권한, 보안 규칙 우회) ----
+*-firebase-adminsdk-*.json
+*service-account*.json
+*serviceAccount*.json
+# 약관 웹 페이지 — scripts/build-legal.mjs 생성물. 배포 때마다 새로 만든다
+public/
+# 서버 함수용 공용 코드 사본 — 배포 직전 scripts/copy-functions-shared.mjs 가 만든다
+functions/shared/

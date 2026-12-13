@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "우리집 가계부",
+    "slug": "ourhome-budget",
+    "scheme": [
+      "ourhomebudget",
+      "io.github.denishwang31pixel.budget"
+    ],
+    "version": "1.0.0",
+    "platforms": ["android", "ios"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "backgroundColor": "#F7F5EF",
+    "primaryColor": "#0F8A5F",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F7F5EF"
+    },
+    "android": {
+      "package": "io.github.denishwang31pixel.budget",
+      "versionCode": 1,
+      "permissions": ["INTERNET", "POST_NOTIFICATIONS", "USE_BIOMETRIC"],
+      "blockedPermissions": ["android.permission.READ_SMS", "android.permission.RECEIVE_SMS"],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F8A5F"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "io.github.denishwang31pixel.budget",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDevelopmentRegion": "ko"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-notifications", { "color": "#0F8A5F" }],
+      ["expo-local-authentication", { "faceIDPermission": "가계부 잠금을 Face ID로 해제합니다." }],
+      "./plugins/withBrowserQueries",
+      "expo-apple-authentication"
+    ],
+    "experiments": { "typedRoutes": false },
+    "extra": {
+      "router": { "origin": false }
+    },
+    "runtimeVersion": { "policy": "appVersion" }
+  }
+}
