@@ -1,0 +1,63 @@
+name: 가계부 앱 검증
+
+# ourhome-budget(Expo + Firebase) 이 바뀌면: 로직 검사 → 보안 규칙·서버 함수(에뮬레이터) → 웹 페이지 미리 만들기 → 앱 번들
+# 배포·스토어와 무관하다(계정·비밀값 없이 돈다).
+on:
+  push:
+    paths:
+      - 'ourhome-budget/**'
+      - '.github/workflows/budget-test.yml'
+  workflow_dispatch:
+
+env:
+  FIREBASE_TOOLS: '15.27.0'
+
+defaults:
+  run:
+    working-directory: ourhome-budget
+
+concurrency:
+  group: budget-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            ourhome-budget/package-lock.json
+            ourhome-budget/functions/package-lock.json
+
+      # Firestore 에뮬레이터는 자바가 필요하다
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - run: npm ci
+      - run: npm ci --prefix functions
+
+      - name: 로직 검사 (분류·문자·엑셀·통계·가족/탈퇴 판단·임포트 정합성)
+        run: npm test
+
+      - name: 보안 규칙 검사 (Firestore 에뮬레이터)
+        run: npx --yes firebase-tools@$FIREBASE_TOOLS emulators:exec --project demo-ourhome-budget --only firestore "node --no-warnings scripts/test-rules.mjs"
+
+      - name: 서버 함수 끝까지 검사 (Auth·Firestore·Functions 에뮬레이터)
+        run: npx --yes firebase-tools@$FIREBASE_TOOLS emulators:exec --project demo-ourhome-budget --only auth,firestore,functions "node --no-warnings scripts/e2e-functions.mjs"
+
+      - name: 웹 페이지 미리 만들기 (약관·계정 삭제)
+        run: node --no-warnings scripts/build-legal.mjs --preview
+
+      - name: 앱 번들 (안드로이드·iOS — 모든 화면이 컴파일되는지)
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: npx expo export --platform android --platform ios --output-dir "$RUNNER_TEMP/export"

@@ -1,0 +1,170 @@
+name: 가계부 앱 배포
+
+# ⚠️ 손으로만 누른다(Actions → 가계부 앱 배포 → Run workflow). 푸시로는 절대 돌지 않는다.
+#    (Court 의 배포 workflow 는 푸시에도 돈다 — 가계부는 첫 출시 전이라 일부러 막았다)
+# 무엇을 올릴지 고른다: 보안 규칙 · 색인 · 서버 함수 · 웹 페이지(약관·계정 삭제) · OTA(앱 화면 업데이트)
+#
+# 필요한 GitHub Secrets (가계부 전용 BUDGET_ — Court 의 FIREBASE_SERVICE_ACCOUNT 와 섞이지 않게)
+#   BUDGET_FIREBASE_SERVICE_ACCOUNT   새 Firebase 프로젝트의 서비스 계정 키(JSON 전체)
+#   BUDGET_FIREBASE_PROJECT_ID        새 Firebase 프로젝트 ID
+#   (서버 함수 키, 선택) BUDGET_KAKAO_REST_KEY · BUDGET_KAKAO_CLIENT_SECRET · BUDGET_NAVER_CLIENT_ID · BUDGET_NAVER_CLIENT_SECRET
+#   (OTA) EXPO_TOKEN · BUDGET_EAS_PROJECT_ID · BUDGET_FIREBASE_* (빌드와 같은 값)
+# 안전장치: 서비스 계정의 프로젝트가 BUDGET_FIREBASE_PROJECT_ID 와 다르거나 Court 프로젝트면 멈춘다.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '배포할 브랜치'
+        type: string
+        default: 'claude/household-budget-mobile-app-teyb6w'
+      rules:
+        description: 'Firestore 보안 규칙'
+        type: boolean
+        default: true
+      indexes:
+        description: 'Firestore 색인'
+        type: boolean
+        default: true
+      functions:
+        description: 'Cloud Functions (가족 초대·탈퇴·카카오/네이버 로그인·웹 삭제 요청)'
+        type: boolean
+        default: true
+      hosting:
+        description: '웹 페이지 (개인정보처리방침·이용약관·계정 삭제) — 약관 빈칸이 있으면 멈춤'
+        type: boolean
+        default: true
+      ota:
+        description: 'OTA 업데이트 (eas update — 앱 화면 반영)'
+        type: boolean
+        default: false
+      channel:
+        description: 'OTA 채널'
+        type: choice
+        options: [preview, production]
+        default: preview
+
+env:
+  FIREBASE_TOOLS: '15.27.0'
+  EAS_CLI: '27.11.0'
+
+defaults:
+  run:
+    working-directory: ourhome-budget
+
+concurrency:
+  group: budget-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: ${{ secrets.BUDGET_FIREBASE_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            ourhome-budget/package-lock.json
+            ourhome-budget/functions/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm ci --prefix functions
+
+      - name: 검사 (실패하면 아무것도 올리지 않는다)
+        run: |
+          npm test
+          npx --yes firebase-tools@$FIREBASE_TOOLS emulators:exec --project demo-ourhome-budget --only firestore "node --no-warnings scripts/test-rules.mjs"
+          npx --yes firebase-tools@$FIREBASE_TOOLS emulators:exec --project demo-ourhome-budget --only auth,firestore,functions "node --no-warnings scripts/e2e-functions.mjs"
+
+      - name: Firebase 인증 준비 (+ 프로젝트 확인)
+        if: inputs.rules || inputs.indexes || inputs.functions || inputs.hosting
+        env:
+          SA: ${{ secrets.BUDGET_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          [ -n "$SA" ] || { echo "::error::BUDGET_FIREBASE_SERVICE_ACCOUNT 시크릿이 비어 있습니다."; exit 1; }
+          [ -n "$PROJECT" ] || { echo "::error::BUDGET_FIREBASE_PROJECT_ID 시크릿이 비어 있습니다."; exit 1; }
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          SA_PROJECT=$(node -e "try{console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).project_id||'')}catch(e){console.log('')}" "$RUNNER_TEMP/sa.json")
+          if [ "$SA_PROJECT" != "$PROJECT" ]; then
+            echo "::error::서비스 계정의 프로젝트($SA_PROJECT)가 BUDGET_FIREBASE_PROJECT_ID($PROJECT)와 다릅니다. 멈춥니다."; exit 1
+          fi
+          if [ "$PROJECT" = "tennis-match-52b31" ]; then
+            echo "::error::Court(테니스매치) 프로젝트에는 가계부를 배포하지 않습니다."; exit 1
+          fi
+
+      - name: Firestore 보안 규칙
+        if: inputs.rules
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@$FIREBASE_TOOLS deploy --only firestore:rules --project "$PROJECT" --non-interactive
+
+      - name: Firestore 색인
+        if: inputs.indexes
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@$FIREBASE_TOOLS deploy --only firestore:indexes --project "$PROJECT" --non-interactive
+
+      - name: 웹 페이지 만들기 (약관 빈칸이 있으면 여기서 멈춤)
+        if: inputs.hosting
+        run: npm run build:legal
+
+      - name: 웹 페이지 올리기
+        if: inputs.hosting
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@$FIREBASE_TOOLS deploy --only hosting --project "$PROJECT" --non-interactive
+
+      - name: 서버 함수 키 (functions/.env — 저장소에는 없다)
+        if: inputs.functions
+        env:
+          KAKAO_REST_KEY: ${{ secrets.BUDGET_KAKAO_REST_KEY }}
+          KAKAO_CLIENT_SECRET: ${{ secrets.BUDGET_KAKAO_CLIENT_SECRET }}
+          NAVER_CLIENT_ID: ${{ secrets.BUDGET_NAVER_CLIENT_ID }}
+          NAVER_CLIENT_SECRET: ${{ secrets.BUDGET_NAVER_CLIENT_SECRET }}
+        run: |
+          : > functions/.env
+          for k in KAKAO_REST_KEY KAKAO_CLIENT_SECRET NAVER_CLIENT_ID NAVER_CLIENT_SECRET; do
+            v="${!k}"; [ -n "$v" ] && printf '%s=%s\n' "$k" "$v" >> functions/.env
+          done
+          echo "서버 함수 키: $(grep -c = functions/.env || true)개"
+
+      - name: Cloud Functions
+        if: inputs.functions
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@$FIREBASE_TOOLS deploy --only functions --project "$PROJECT" --non-interactive --force
+
+      - name: 인증 파일 지우기
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json" functions/.env
+
+      - name: OTA 업데이트
+        if: inputs.ota
+        env:
+          EXPO_TOKEN_RAW: ${{ secrets.EXPO_TOKEN }}
+          EAS_PROJECT_ID: ${{ secrets.BUDGET_EAS_PROJECT_ID }}
+          EXPO_PUBLIC_FIREBASE_API_KEY: ${{ secrets.BUDGET_FIREBASE_API_KEY }}
+          EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.BUDGET_FIREBASE_AUTH_DOMAIN }}
+          EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.BUDGET_FIREBASE_PROJECT_ID }}
+          EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.BUDGET_FIREBASE_STORAGE_BUCKET }}
+          EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.BUDGET_FIREBASE_MESSAGING_SENDER_ID }}
+          EXPO_PUBLIC_FIREBASE_APP_ID: ${{ secrets.BUDGET_FIREBASE_APP_ID }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.BUDGET_GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.BUDGET_GOOGLE_ANDROID_CLIENT_ID }}
+          KAKAO_REST_KEY: ${{ secrets.BUDGET_KAKAO_REST_KEY }}
+          KAKAO_NATIVE_KEY: ${{ secrets.BUDGET_KAKAO_NATIVE_KEY }}
+          NAVER_CLIENT_ID: ${{ secrets.BUDGET_NAVER_CLIENT_ID }}
+          APPLE_SERVICE_ID: ${{ secrets.BUDGET_APPLE_SERVICE_ID }}
+        run: |
+          EXPO_TOKEN="$(printf '%s' "$EXPO_TOKEN_RAW" | tr -d '[:space:]')"; export EXPO_TOKEN
+          [ -n "$EXPO_TOKEN" ] && [ -n "$EAS_PROJECT_ID" ] || { echo "::error::EXPO_TOKEN / BUDGET_EAS_PROJECT_ID 가 필요합니다."; exit 1; }
+          [ -n "$EXPO_PUBLIC_FIREBASE_API_KEY" ] || { echo "::error::Firebase 값 없이 OTA 를 내보내면 앱이 로그인을 못 합니다. BUDGET_FIREBASE_* 를 넣어 주세요."; exit 1; }
+          npx --yes eas-cli@$EAS_CLI update --channel "${{ inputs.channel }}" --message "가계부 배포 ${GITHUB_SHA::7}" --non-interactive

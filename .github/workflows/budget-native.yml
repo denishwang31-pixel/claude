@@ -1,0 +1,93 @@
+name: 가계부 앱 빌드 확인
+
+# 스토어 빌드(EAS)와 별개로, 네이티브 프로젝트를 만들어(expo prebuild) 실제로 컴파일되는지 확인한다.
+# 계정·서명·비밀값 없이 돈다 — Firebase 값이 없는 빌드라 앱은 뜨지만 로그인 화면에 안내만 나온다.
+#   Android: 설치해 볼 수 있는 APK (디버그 서명) → Artifacts 「ourhome-budget-apk」
+#   iOS    : 시뮬레이터용 컴파일만 (서명 없음)
+on:
+  push:
+    paths:
+      - 'ourhome-budget/**'
+      - '!ourhome-budget/**/*.md'
+      - '.github/workflows/budget-native.yml'
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: ourhome-budget
+
+concurrency:
+  group: budget-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ourhome-budget/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - name: 네이티브 프로젝트 만들기 (expo prebuild)
+        run: npx expo prebuild --platform android --no-install
+      - name: APK 빌드 (release · 디버그 서명 — 앱 안에 JS 번들 포함)
+        run: |
+          cd android
+          ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: APK 정리
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/ourhome-budget-expo-${GITHUB_RUN_NUMBER}.apk"
+          ls -la out
+      - name: APK 확인 (앱 ID · targetSdk — Play 새 앱은 35 이상)
+        run: |
+          AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt
+          "$AAPT" dump badging out/*.apk | grep -E "^package:|sdkVersion|targetSdkVersion" | tee "$RUNNER_TEMP/badging.txt"
+          grep -q "name='io.github.denishwang31pixel.budget'" "$RUNNER_TEMP/badging.txt" || { echo "::error::앱 ID 가 다릅니다"; exit 1; }
+          T=$(grep -o "targetSdkVersion:'[0-9]*'" "$RUNNER_TEMP/badging.txt" | grep -o "[0-9]*")
+          [ "${T:-0}" -ge 35 ] || { echo "::error::targetSdk $T — Play 새 앱 요건(35 이상) 미달"; exit 1; }
+          echo "targetSdk $T" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ourhome-budget-apk
+          path: ourhome-budget/out/*.apk
+          retention-days: 14
+
+  ios:
+    name: iOS 컴파일 (시뮬레이터)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ourhome-budget/package-lock.json
+      - run: npm ci
+      - name: 네이티브 프로젝트 만들기 (expo prebuild — CocoaPods 설치 포함)
+        run: npx expo prebuild --platform ios
+      - name: Xcode 빌드
+        run: |
+          cd ios
+          WS=$(ls -d *.xcworkspace | head -1)
+          SCHEME=$(xcodebuild -list -json -workspace "$WS" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const n=j.workspace.schemes.find(x=>!/^Pods|^Expo|^React|^EX|^RN|^hermes/i.test(x))||j.workspace.schemes[0];console.log(n)})")
+          echo "workspace=$WS scheme=$SCHEME"
+          set -o pipefail
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -40
