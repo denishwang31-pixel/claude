@@ -1,0 +1,125 @@
+rules_version = '2';
+
+/* ============================================================
+   우리집 가계부 — Firestore 보안 규칙
+
+   데이터 모양
+     users/{uid}                    { householdId, name, email, termsVersion, termsAgreedAt, createdAt, updatedAt }
+     households/{hid}               { ownerUid, memberUids[], members{uid:{name,role,joinedAt}}, name,
+                                      inviteCode, inviteExpiresAt, createdAt, updatedAt }
+       transactions/{txId}          거래 (txId = 거래 지문 — 같은 거래는 같은 문서라 두 번 안 들어간다)
+       rules/{ruleId}               내 분류 규칙
+       budgets/{category}           예산 { amount }
+       settings/main                { hiddenAccounts[] }
+     inviteCodes/{code}             서버만 (초대 코드 → 가계부) — 앱은 못 읽는다
+     deletionRequests/{id}          서버만 (웹 계정 삭제 요청)
+     authHandoff/{state}, authUnlink/{uid}  서버만 (소셜 로그인 — functions/socialAuth.js)
+
+   원칙
+     · 가계부는 그 가계부 구성원(memberUids)만 읽고 쓴다. 남의 가계부는 존재 여부도 못 본다.
+     · 개인 가계부 id = 내 uid. 처음 로그인하면 앱이 직접 만든다(구성원은 나 하나).
+     · 다른 가계부에 들어가기·나가기·초대 코드·계정 삭제는 서버 함수만 한다
+       (초대 코드 확인, 소유권 넘기기처럼 남의 문서를 고쳐야 하는 일이라).
+     · 규칙에 없는 것은 전부 거부.
+   검사: scripts/test-rules.mjs (npm run test:rules — Firestore 에뮬레이터)
+   ============================================================ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function hh(hid) { return get(/databases/$(database)/documents/households/$(hid)); }
+    function isMember(hid) { return signedIn() && me() in hh(hid).data.memberUids; }
+    function onlyKeys(keys) { return request.resource.data.keys().hasOnly(keys); }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function optStr(d, k, max) { return !(k in d) || str(d[k], max); }
+
+    /* ---------------- 사용자 ---------------- */
+    match /users/{uid} {
+      allow read: if signedIn() && me() == uid;
+      /* 처음 로그인: 내 문서 만들기. 가계부는 내 개인 가계부(id = 내 uid)만 가리킬 수 있다 */
+      allow create: if signedIn() && me() == uid
+        && onlyKeys(['householdId', 'name', 'email', 'termsVersion', 'termsAgreedAt', 'createdAt', 'updatedAt'])
+        && request.resource.data.householdId == uid
+        && optStr(request.resource.data, 'name', 40)
+        && optStr(request.resource.data, 'email', 320);
+      /* 이름·약관 동의만 고친다. householdId 는 서버 함수가 바꾼다(들어가기·나가기) */
+      allow update: if signedIn() && me() == uid
+        && changedOnly(['name', 'termsVersion', 'termsAgreedAt', 'updatedAt'])
+        && optStr(request.resource.data, 'name', 40)
+        && optStr(request.resource.data, 'termsVersion', 8);
+      allow delete: if false;
+    }
+
+    /* ---------------- 가계부 ---------------- */
+    match /households/{hid} {
+      allow read: if isMember(hid);
+      /* 개인 가계부 만들기 — id 가 내 uid 이고, 구성원은 나 하나, 소유자는 나 */
+      allow create: if signedIn() && hid == me()
+        && onlyKeys(['ownerUid', 'memberUids', 'members', 'name', 'createdAt', 'updatedAt'])
+        && request.resource.data.ownerUid == me()
+        && request.resource.data.memberUids == [me()]
+        && request.resource.data.members.keys().hasOnly([me()])
+        && optStr(request.resource.data, 'name', 40);
+      /* 가계부 이름만 고친다. 구성원·소유자·초대 코드는 서버 함수만 */
+      allow update: if isMember(hid) && changedOnly(['name', 'updatedAt']) && str(request.resource.data.name, 40);
+      allow delete: if false;
+
+      /* 거래 */
+      match /transactions/{txId} {
+        allow read: if isMember(hid);
+        allow create: if isMember(hid) && validTx(request.resource.data) && request.resource.data.createdBy == me();
+        allow update: if isMember(hid) && validTx(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy;
+        allow delete: if isMember(hid);
+      }
+      /* 분류 규칙 · 예산 · 설정 */
+      match /rules/{ruleId} {
+        allow read: if isMember(hid);
+        allow create, update: if isMember(hid) && validRule(request.resource.data);
+        allow delete: if isMember(hid);
+      }
+      match /budgets/{category} {
+        allow read: if isMember(hid);
+        allow create, update: if isMember(hid) && onlyKeys(['amount', 'updatedAt'])
+          && request.resource.data.amount is number && request.resource.data.amount >= 0
+          && request.resource.data.amount < 1000000000000 && category.size() <= 40;
+        allow delete: if isMember(hid);
+      }
+      match /settings/{docId} {
+        allow read: if isMember(hid);
+        allow create, update: if isMember(hid) && docId == 'main'
+          && onlyKeys(['hiddenAccounts', 'updatedAt'])
+          && (!('hiddenAccounts' in request.resource.data)
+              || (request.resource.data.hiddenAccounts is list && request.resource.data.hiddenAccounts.size() <= 200));
+        allow delete: if false;
+      }
+    }
+
+    function validTx(d) {
+      return d.keys().hasOnly(['date', 'time', 'txType', 'category', 'subCategory', 'content', 'amount', 'paymentMethod',
+                               'memo', 'owner', 'autoCategory', 'customCategory', 'excluded', 'source',
+                               'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['date', 'content', 'amount', 'createdBy'])
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.amount is number && d.amount > -100000000000 && d.amount < 100000000000
+        && str(d.content, 200)
+        && optStr(d, 'time', 8) && optStr(d, 'txType', 8) && optStr(d, 'category', 40) && optStr(d, 'subCategory', 40)
+        && optStr(d, 'paymentMethod', 80) && optStr(d, 'memo', 500) && optStr(d, 'owner', 128)
+        && optStr(d, 'autoCategory', 40) && (!('customCategory' in d) || d.customCategory == null || str(d.customCategory, 40))
+        && (!('excluded' in d) || d.excluded is bool)
+        && optStr(d, 'source', 16);
+    }
+
+    function validRule(d) {
+      return d.keys().hasOnly(['keyword', 'category', 'exact', 'active', 'order', 'createdAt', 'updatedAt'])
+        && str(d.keyword, 60) && d.keyword.size() > 0 && str(d.category, 40)
+        && (!('exact' in d) || d.exact is bool) && (!('active' in d) || d.active is bool)
+        && (!('order' in d) || d.order is number);
+    }
+
+    /* 서버만 쓰는 컬렉션(inviteCodes, deletionRequests, authHandoff, authUnlink)은
+       규칙이 없으므로 앱에서는 읽기·쓰기 모두 거부된다. */
+  }
+}
