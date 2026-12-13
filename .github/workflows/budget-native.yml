@@ -52,7 +52,13 @@ jobs:
       - name: APK 빌드 (release · 디버그 서명 — 앱 안에 JS 번들 포함, 요즘 휴대폰용 arm64 만)
         run: |
           cd android
-          ./gradlew assembleRelease --no-daemon --stacktrace -PreactNativeArchitectures=arm64-v8a
+          # Maven Central 이 가끔 429(요청 과다)로 내려받기를 거절한다 — 잠시 쉬고 다시(최대 3번)
+          for i in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon --stacktrace -PreactNativeArchitectures=arm64-v8a && exit 0
+            echo "::warning::Gradle 빌드 실패 ($i/3) — 60초 뒤 다시"
+            sleep 60
+          done
+          exit 1
       - name: APK 정리
         run: |
           mkdir -p out
