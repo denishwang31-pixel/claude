@@ -1,17 +1,42 @@
 {
   "hosting": {
     "public": "public",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
     "cleanUrls": true,
     "rewrites": [
-      { "source": "/auth/**", "function": { "functionId": "socialAuth", "region": "asia-northeast3" } },
-      { "source": "/api/deletion-request", "function": { "functionId": "deletionRequest", "region": "asia-northeast3" } }
+      {
+        "source": "/auth/**",
+        "function": {
+          "functionId": "socialAuth",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/api/deletion-request",
+        "function": {
+          "functionId": "deletionRequest",
+          "region": "asia-northeast3"
+        }
+      }
     ],
     "headers": [
-      { "source": "**", "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
-      ] }
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          }
+        ]
+      }
     ]
   },
   "firestore": {
@@ -23,7 +48,17 @@
     "runtime": "nodejs22"
   },
   "emulators": {
-    "firestore": { "port": 8080 },
-    "ui": { "enabled": false }
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "functions": {
+      "port": 5001
+    },
+    "ui": {
+      "enabled": false
+    }
   }
 }

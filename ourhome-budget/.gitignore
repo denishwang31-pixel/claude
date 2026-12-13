@@ -27,3 +27,4 @@ ios/
 public/
 # 서버 함수용 공용 코드 사본 — 배포 직전 scripts/copy-functions-shared.mjs 가 만든다
 functions/shared/
+public-preview/

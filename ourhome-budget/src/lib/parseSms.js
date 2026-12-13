@@ -69,6 +69,11 @@ function parsePaymentSms(text, now = new Date()) {
     content = `[취소] ${content}`;
   return { txDate, txTime, amount, txType, content, issuer, raw };
 }
+/** 붙여 넣은 글을 문자 단위로 나눈다 — 빈 줄 또는 [Web발신] 기준 */
+function splitMessages(text) {
+  return String(text || '').split(/\n\s*\n|(?=\[Web발신\])/).map((s) => s.trim()).filter(Boolean);
+}
 export {
-  parsePaymentSms
+  parsePaymentSms,
+  splitMessages
 };

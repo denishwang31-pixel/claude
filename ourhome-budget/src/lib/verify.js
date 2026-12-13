@@ -14,7 +14,8 @@
    ============================================================ */
 
 /** 이 시각 이후에 만든 비밀번호 계정부터 인증을 요구한다 (한국 2026-09-28 00:00) */
-export const VERIFY_REQUIRED_FROM = '2026-09-27T15:00:00Z';
+/* 새 앱이라 모든 비밀번호 가입자에게 인증을 요구한다(Court 는 기존 회원 보호용 날짜가 있었다) */
+export const VERIFY_REQUIRED_FROM = '2026-01-01T00:00:00Z';
 
 /**
  * @param {{isAnonymous?: boolean, emailVerified?: boolean, providers?: string[], createdAt?: string|number}} u

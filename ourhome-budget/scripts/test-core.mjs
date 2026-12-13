@@ -4,10 +4,11 @@ import {
   autoCategory, mapSourceCategory, effectiveCategory, normalizeCategory, isKnownCategory, getL1, txL1, isTransferSource,
 } from '../src/lib/categories.js';
 import { KEYWORD_CATEGORY_RULES, classifyByKeywords } from '../src/lib/keywordCategories.js';
-import { parsePaymentSms } from '../src/lib/parseSms.js';
+import { parsePaymentSms, splitMessages } from '../src/lib/parseSms.js';
 import { parseTransactionBytes, parseSheetRows, buildExportXlsx } from '../src/lib/excel.js';
 import { writeXlsx } from '../src/lib/xlsxLite.js';
 import { txFingerprint } from '../src/lib/hash.js';
+import { buildDemoRows, DEMO_BUDGETS } from '../src/lib/demoData.js';
 import { normalizeDate, resolveYearlessDate, excelSerialDate, extractTime, addMonths, monthRange } from '../src/lib/dates.js';
 
 let n = 0;
@@ -98,6 +99,11 @@ t('결제 문자: 입금·취소·실패', () => {
   assert.equal(parsePaymentSms('안녕하세요', NOW), null);
 });
 
+t('결제 문자: 여러 건 나누기', () => {
+  const s = splitMessages('[Web발신]\n신한카드 승인 1,000원 A\n[Web발신]\n현대카드 승인 2,000원 B\n\n국민은행 입금 3,000원 C');
+  assert.equal(s.length, 3);
+  assert.equal(splitMessages('  \n\n ').length, 0);
+});
 t('해시: 같은 거래는 같은 값, 다르면 다른 값', () => {
   const a = txFingerprint({ date: '2026-01-01', time: '10:00:00', content: '스타벅스', amount: -5000 });
   assert.equal(a, txFingerprint({ date: '2026-01-01', time: '10:00:00', content: ' 스타벅스 ', amount: -5000 }));
@@ -149,6 +155,16 @@ t('엑셀: 내보내기 → 다시 올리면 카테고리·제외가 그대로',
 t('엑셀: .xls·엉뚱한 파일은 알아듣는 말로 거절', () => {
   assert.throws(() => parseTransactionBytes(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0])), /예전 엑셀 형식/);
   assert.throws(() => parseTransactionBytes(new Uint8Array([1, 2, 3, 4])), /엑셀\(\.xlsx\) 파일이 아닙니다/);
+});
+
+t('데모 데이터: 오늘까지 3개월, 늘 같은 모양, 분류가 기타로 몰리지 않는다', () => {
+  const a = buildDemoRows(new Date(2026, 11, 12));
+  assert.deepEqual(a, buildDemoRows(new Date(2026, 11, 12)));
+  assert.ok(a.length > 100);
+  assert.ok(a.every((r) => r.date >= '2026-10-01' && r.date <= '2026-12-12'));
+  const cats = a.map((r) => autoCategory(r));
+  assert.ok(cats.filter((c) => c === '기타_기타').length / cats.length < 0.05);
+  for (const k of Object.keys(DEMO_BUDGETS)) assert.ok(isKnownCategory(k), k);
 });
 
 console.log(`✓ test-core: ${n}개 통과`);

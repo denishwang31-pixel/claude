@@ -9,9 +9,10 @@
     "ios": "expo start --ios",
     "doctor": "npx expo-doctor",
     "test": "node scripts/run-tests.mjs",
-    "test:rules": "firebase emulators:exec --only firestore \"node scripts/test-rules.mjs\"",
+    "test:rules": "firebase emulators:exec --project demo-ourhome-budget --only firestore \"node --no-warnings scripts/test-rules.mjs\"",
     "build:legal": "node scripts/build-legal.mjs",
-    "demo:create": "node scripts/create-demo-account.mjs"
+    "demo:create": "node scripts/create-demo-account.mjs",
+    "test:e2e": "firebase emulators:exec --project demo-ourhome-budget --only auth,firestore,functions \"node --no-warnings scripts/e2e-functions.mjs\""
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
