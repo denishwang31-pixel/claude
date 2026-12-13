@@ -15,6 +15,7 @@ import { C, R, F } from '../lib/theme';
 import { Icon } from './Icon';
 
 const KEY = 'appLock';
+const LOCK_GRACE_MS = 30 * 1000;
 const LockCtx = createContext({ enabled: false, setEnabled: async () => ({ ok: false }) });
 export const useLock = () => useContext(LockCtx);
 
@@ -49,11 +50,19 @@ export function LockGate({ children }) {
     (async () => { try { const SC = await import('expo-screen-capture'); await SC.preventScreenCaptureAsync(); } catch (e) { /* noop */ } })();
   }, []);
 
+  /* 잠깐 다른 앱에 다녀온 것(엑셀 파일 고르기·공유·소셜 로그인 창)은 잠그지 않는다 — 30초 넘게 떠나 있었을 때만.
+     최근 앱 화면 가리기는 떠나는 즉시 한다. */
+  const leftAt = useRef(0);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') { setCovered(false); return; }
+      if (st === 'active') {
+        setCovered(false);
+        if (enabled && leftAt.current && Date.now() - leftAt.current > LOCK_GRACE_MS) setLocked(true);
+        leftAt.current = 0;
+        return;
+      }
       setCovered(true);                       // 최근 앱 화면에 내용이 안 보이게
-      if (st === 'background' && enabled) setLocked(true);
+      if (st === 'background' && !leftAt.current) leftAt.current = Date.now();
     });
     return () => sub.remove();
   }, [enabled]);
