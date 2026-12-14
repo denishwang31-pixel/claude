@@ -6,7 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { setMatchConfig, setRules } from '../lib/firestore';
-import { ROUND_TYPES, DEFAULT_RULES } from '../lib/matchmaking';
+import { roundTypeChoices, DEFAULT_RULES } from '../lib/matchmaking';
 import { DEFAULT_MATCH_CONFIG } from '../lib/schedule';
 import { Card, SectionTitle, Chip, Btn } from './ui';
 import { C } from '../lib/theme';
@@ -57,7 +57,8 @@ export function MatchConfig({ clubId, matchConfig, rules, isAdmin, flash }) {
       <SectionTitle>기본 타임 유형</SectionTitle>
       <Card>
         <View style={{ gap: 6 }}>
-          {ROUND_TYPES.map((t) => (
+          {/* 단식은 고를 수 없다 — 이미 단식으로 저장된 클럽만 그 줄이 남아 고른 상태로 보인다 */}
+          {roundTypeChoices(cfg.defaultRoundType).map((t) => (
             <Pressable key={t.key} disabled={readOnly}
               onPress={() => setCfg({ ...cfg, defaultRoundType: t.key })}
               style={{

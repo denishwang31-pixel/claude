@@ -11,7 +11,7 @@
    - evenGames    게임 수 균등 배분(출전 최소자 우선)
    - pairNoRepeat 페어 중복 방지(이전 모임 누적 포함); 1~2순위면 하드 제약화
    - pattern      타임별 희망 패턴(홀수=동성복식, 짝수=혼복)
-   - restPriority 휴식 우선점수(총무 수동 부여)
+   - restPriority 먼저 뛸 순서(총무 수동 부여 — 예전 이름 「휴식 우선점수」, 데이터 키 restScores 는 그대로)
    ============================================================ */
 
 let _seq = 0;
@@ -22,7 +22,7 @@ export const DEFAULT_RULES = [
   { key: 'evenGames', name: '게임 수 균등 배분', desc: '출전 횟수 최소자 우선 선발 · 남복/여복 횟수도 함께 맞춤' },
   { key: 'pairNoRepeat', name: '페어 중복 방지', desc: '이전 모임 누적 기록까지 포함해 같은 페어 회피' },
   { key: 'pattern', name: '타임별 희망 패턴', desc: '홀수 타임: 남복+여복 / 짝수 타임: 혼복 우선' },
-  { key: 'restPriority', name: '휴식 우선점수 반영', desc: '지난주 많이 쉰 사람에게 총무가 부여한 점수 우선' },
+  { key: 'restPriority', name: '먼저 뛸 순서 반영', desc: '지난번에 많이 쉰 회원에게 총무가 준 점수가 높을수록 먼저 경기에 넣음' },
 ];
 
 const pairKey = (a, b) => [a, b].sort().join('|');
@@ -97,6 +97,20 @@ export const ROUND_TYPES = [
   },
 ];
 export const DEFAULT_ROUND_TYPE = 'MX';
+
+/* 「먼저 뛸 순서」(restScores) — 화면 이름·설명(2026-12-14 앱 주인: 「휴식 우선점수」가 이해하기 어렵다).
+   데이터 키(restScores · restPriority)와 편성 동작은 그대로 */
+export const REST_SCORE_LABEL = '먼저 뛸 순서';
+export const REST_SCORE_HELP = '지난번에 많이 쉰 회원에게 점수를 주면 이번에 먼저 경기에 넣어요. 점수가 높을수록 먼저 뜁니다.';
+
+/**
+ * 복식 모드에서 고를 수 있는 타임 유형 — 단식은 뺀다(2026-12-14 앱 주인: 혼복 · 남복/여복 · 번갈아만).
+ * 이미 단식으로 저장된 모임·클럽 설정은 편성 동작을 그대로 두고, 고른 상태가 보이도록 그때만 목록에 남긴다.
+ * @param current 지금 저장된 값(타임 유형 키)
+ */
+export function roundTypeChoices(current) {
+  return ROUND_TYPES.filter((t) => t.key !== 'SINGLES' || current === 'SINGLES');
+}
 
 /* ============================================================
    로스터 진단 — 대진 생성 전에 "가능한가? 안 되면 몇 명 더 필요한가?"를 계산

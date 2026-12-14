@@ -736,5 +736,19 @@ const withNtrp = (nm, nf) => [
     'attendance 빈 객체에서 편성 실패');
 }
 
+console.log('[대진표 설정 — 타임 유형에서 단식 빼기 · 「먼저 뛸 순서」 (2026-12-14)]');
+{
+  const keys = (c) => mod.roundTypeChoices(c).map((t) => t.key).join();
+  ok(keys('MX') === 'MX,SAME,AUTO' && keys(undefined) === 'MX,SAME,AUTO', '복식 모드: 혼복 · 남복/여복 · 번갈아(자동) 셋만');
+  ok(keys('SINGLES') === 'MX,SAME,SINGLES,AUTO', '이미 단식으로 저장된 곳은 그 칩이 남아 고른 상태로 보인다');
+  ok(mod.ROUND_TYPES.some((t) => t.key === 'SINGLES'), '저장된 단식 설정의 편성 동작은 그대로(ROUND_TYPES 는 그대로)');
+  const rp = DEFAULT_RULES.find((r) => r.key === 'restPriority');
+  ok(rp && rp.name === '먼저 뛸 순서 반영' && mod.REST_SCORE_LABEL === '먼저 뛸 순서' && /먼저 경기에 넣어요/.test(mod.REST_SCORE_HELP), '「휴식 우선점수」 → 「먼저 뛸 순서」(키 restPriority 그대로)');
+  const scr = readFileSync(new URL('../app/(tabs)/match.jsx', import.meta.url), 'utf8');
+  const cfgScr = readFileSync(new URL('../src/components/MatchConfigScreen.jsx', import.meta.url), 'utf8');
+  ok(/roundTypeChoices\(roundTypeOf\(r\)\)\.map/.test(scr) && /roundTypeChoices\(cfg\.defaultRoundType\)\.map/.test(cfgScr) && !/ROUND_TYPES\.map/.test(scr + cfgScr), '대진 탭 · 기본 타임 유형 화면 모두 같은 목록');
+  ok(/<SectionTitle hint=\{REST_SCORE_HELP\}>\{REST_SCORE_LABEL\}<\/SectionTitle>/.test(scr) && !/휴식 우선점수<\/SectionTitle>/.test(scr) && /meeting\.restScores/.test(scr), '화면 제목·설명 · 데이터(restScores) 그대로');
+}
+
 console.log(`\n엔진 테스트: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

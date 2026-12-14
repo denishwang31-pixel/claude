@@ -12,7 +12,7 @@ import { useVenueScope } from '../../src/hooks/useVenueScope';
 import { useBackHandler } from '../../src/hooks/useBackHandler';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import {
-  generateMatchesV5, collectPastPairs, diagnoseRoster, describeShortage, ROUND_TYPES, guestNeed,
+  generateMatchesV5, collectPastPairs, diagnoseRoster, describeShortage, roundTypeChoices, REST_SCORE_LABEL, REST_SCORE_HELP, guestNeed,
 } from '../../src/lib/matchmaking';
 import {
   generateKdk, splitKdkGroups, kdkStandingsByGroup, kdkQuality,
@@ -1217,7 +1217,8 @@ export default function Match() {
                   <View key={r} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, borderTopWidth: r > 1 ? 1 : 0, borderTopColor: '#f5f5f4' }}>
                     <Text style={{ width: 44, fontSize: 12, fontWeight: '800', color: C.ink }}>{r}타임</Text>
                     <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-                      {ROUND_TYPES.map((t) => (
+                      {/* 단식은 고를 수 없다 — 이미 단식으로 저장된 타임만 그 칩이 남아 고른 상태로 보인다 */}
+                      {roundTypeChoices(roundTypeOf(r)).map((t) => (
                         <Chip key={t.key} tone={roundTypeOf(r) === t.key ? 'green' : 'outline'}
                           onPress={() => setRoundType(r, t.key)}>{t.name}</Chip>
                       ))}
@@ -1319,7 +1320,7 @@ export default function Match() {
                 </Text>
               </Card>
 
-              <SectionTitle>휴식 우선점수</SectionTitle>
+              <SectionTitle hint={REST_SCORE_HELP}>{REST_SCORE_LABEL}</SectionTitle>
               <Card>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {attendees.map((p) => {
