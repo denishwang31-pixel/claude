@@ -271,3 +271,56 @@ export function trendEntry({ ans, cx, menu, act, area, now, src, via }) {
   }
   return e;
 }
+
+/* ---------- 내 점심 기록 (이 휴대폰에만) ----------
+   diary 한 칸: { d: 'YYYY-MM-DD', id: 처방 메뉴, t, ate: null|'yes'|'other'|'skip', eat: 실제로 먹은 메뉴(다른 거 먹음), like: bool, shop?: { name, url } }
+   · 끄덕하면 그날 칸이 생긴다(하루 한 칸, 같은 날 다시 끄덕하면 메뉴만 바뀐다).
+   · 다음에 앱을 열면 아직 답하지 않은 최근 칸을 "먹었어요?"로 한 번 묻는다. */
+export const DIARY_MAX = 120;
+export function diaryAdd(diary, { id, now }) {
+  const L = Array.isArray(diary) ? diary.filter(Boolean) : [];
+  const d = dayKey(now), last = L[L.length - 1];
+  if (last && last.d === d) {
+    if (last.ate) return L; // 이미 먹었다고 답한 날이면 그대로
+    return [...L.slice(0, -1), { ...last, id, t: now.getTime() }];
+  }
+  return [...L, { d, id, t: now.getTime(), ate: null, eat: null, like: false }].slice(-DIARY_MAX);
+}
+export function diaryPending(diary, now) {
+  const today = dayKey(now), floor = dayKey(new Date(now.getTime() - 3 * 86400000));
+  const L = Array.isArray(diary) ? diary : [];
+  for (let i = L.length - 1; i >= 0; i--) {
+    const e = L[i];
+    if (!e || e.d >= today) continue;
+    if (e.d < floor) return null;
+    return e.ate ? null : (MENU[e.id] ? e : null);
+  }
+  return null;
+}
+export function diaryMark(diary, d, patch) {
+  return (Array.isArray(diary) ? diary : []).map((e) => (e && e.d === d ? { ...e, ...patch } : e));
+}
+/* 실제로 먹은 메뉴: 먹음 → 처방 메뉴, 다른 거 먹음 → 고른 메뉴(목록에 없으면 null) */
+export const diaryAte = (e) => (e && e.ate === 'yes' ? e.id : e && e.ate === 'other' && MENU[e.eat] ? e.eat : null);
+/* 좋았어요 메뉴: 많이 좋았던 순, 같으면 최근 순 */
+export function diaryLiked(diary) {
+  const m = new Map();
+  (Array.isArray(diary) ? diary : []).forEach((e, i) => {
+    const id = diaryAte(e);
+    if (!id || !e.like) return;
+    const c = m.get(id) || { id, n: 0, last: -1 };
+    c.n += 1; c.last = i; m.set(id, c);
+  });
+  return [...m.values()].sort((a, b) => b.n - a.n || b.last - a.last).map((c) => c.id);
+}
+/* 트렌드용 "먹었는지" 기록 (동의한 사람만). 처방한 날짜로 남긴다. */
+export function ateEntry({ e, area, src }) {
+  if (!e || !MENU[e.id] || !['yes', 'other'].includes(e.ate) || !['store', 'toss'].includes(src)) return null;
+  const [y, mo, da] = e.d.split('-').map(Number);
+  const out = {
+    v: 1, src, day: e.d, dow: new Date(y, mo - 1, da).getDay(), area: area || 'etc',
+    mode: 'check', menu: e.id, act: e.ate === 'yes' ? 'ate' : 'swap', like: !!e.like,
+  };
+  if (e.ate === 'other') out.eat = MENU[e.eat] ? e.eat : 'etc';
+  return out;
+}

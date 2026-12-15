@@ -20,16 +20,19 @@ import Home from './src/screens/Home.js';
 import Survey from './src/screens/Survey.js';
 import Roll from './src/screens/Roll.js';
 import Result from './src/screens/Result.js';
-import { LocationSheet, ScoreSheet, SettingsSheet, ShareSheet, TeamSheet, TrendSheet, WeekSheet } from './src/sheets.js';
+import { AteSheet, HistorySheet, LocationSheet, ScoreSheet, SettingsSheet, ShareSheet, TeamSheet, TrendSheet, WeekSheet } from './src/sheets.js';
+import { FEATURES } from './src/features.js';
+import { canOpen, openLink } from './src/links.js';
 import { DARK, LIGHT, ThemeCtx, buzz, setHaptics } from './src/ui.js';
 import { IS_TOSS, SOURCE } from './src/target.js';
 import { tossOnBack } from './src/toss';
 import { shareText as shareOut } from './src/links.js';
 import { DEFAULTS, clearPrefs, loadPrefs, savePrefs } from './src/store.js';
-import { LOC_COORDS, PAYDAY_OPTIONS } from './src/data.js';
+import { LOC_COORDS, MENU, PAYDAY_OPTIONS } from './src/data.js';
 import {
   cleanTeamCode, crowdReasons, ctxFrom, dayKey, makeTeamCode, normalizeMine, pick, proposals,
   reasonKind, reasonText, scoreRows, shareText, slipFields, trendArea, trendEntry, weekLog, weekReport,
+  ateEntry, diaryAdd, diaryLiked, diaryMark, diaryPending,
 } from './src/engine.js';
 import * as Team from './src/team.js';
 import * as Cloud from './src/cloud.js';
@@ -132,6 +135,35 @@ function Main({ initialPrefs }) {
     if (!Cloud.trendsAvailable || prefs.trend !== true || !res || !SOURCE) return;
     const area = trendArea({ loc: prefs.loc, coords: hereView.gps ? here.coords : null, stations: LOC_COORDS });
     Cloud.logLunch(trendEntry({ ans: ansRef.current, cx, menu: res.menu, act, via, area, src: SOURCE, now: new Date() }));
+  };
+
+  /* ---------- 내 점심 기록 (이 휴대폰에만) ---------- */
+  const [ateLater, setAteLater] = useState(false); // 이번에 닫았으면 앱을 다시 열 때까지 묻지 않는다
+  const pendingAte = diaryPending(prefs.diary, now);
+  const liked = diaryLiked(prefs.diary);
+  const answerAte = ({ d, ate, eat, like }) => {
+    const e = (prefs.diary || []).find((x) => x && x.d === d);
+    setPrefs((p) => ({ ...p, diary: diaryMark(p.diary, d, { ate, eat, like }) }));
+    if (e && Cloud.trendsAvailable && prefs.trend === true && SOURCE) {
+      Cloud.logLunch(ateEntry({ e: { ...e, ate, eat, like }, src: SOURCE, area: trendArea({ loc: prefs.loc, stations: LOC_COORDS }) }));
+    }
+    toast(ate === 'skip' ? '알겠어요. 다음 처방부터 다시 물어볼게요.' : like ? '좋았던 메뉴로 남겼어요.' : '기록했어요.');
+  };
+  const again = (id) => {
+    if (!MENU[id]) return;
+    buzz('select');
+    setAns({ mental: 'random', stomach: 'random', companion: 'random' });
+    seen.current = [id];
+    setRes({ menu: MENU[id], alt: false, custom: null, nodded: false, posted: false, issuedAt: new Date(), again: true });
+    setSheet(null); setScreen('result');
+  };
+  // 처방전에서 가게로 넘어갈 때: 트렌드 기록(동의자만) + (켜져 있으면) 내 기록에 가게 남기기
+  const onGo = (via, place) => {
+    logTrend('go', via);
+    if (FEATURES.shopMemory && res && res.nodded && place && place.name) {
+      const shop = { name: String(place.name).slice(0, 40), url: place.url || null };
+      setPrefs((p) => ({ ...p, diary: diaryMark(p.diary, dayKey(new Date()), { shop }) }));
+    }
   };
 
   /* ---------- 팀 ---------- */
@@ -245,6 +277,7 @@ function Main({ initialPrefs }) {
       ...p, nods: (p.nods || 0) + 1,
       hist: [...(p.hist || []), { id: res.menu.id, t: Date.now() }].slice(-7),
       log: [...(p.log || []), { id: res.menu.id, m: ans.mental, t: Date.now() }].slice(-60),
+      diary: diaryAdd(p.diary, { id: res.menu.id, now: new Date() }),
     }));
     toast('납득 완료. 이제 팀원들만 설득하면 됩니다.');
   };
@@ -336,7 +369,7 @@ function Main({ initialPrefs }) {
       <View style={{ flex: 1 }}>
         {screen === 'home' && (
           <Home prefs={prefs} cx={cx} weekCount={weekLog(prefs.log, now).length} teamOn={teamOn} teamLabel={teamLabel} scoreLabel={scoreLabel}
-            onStart={startSurvey} onQuick={quick} onTeam={() => setSheet('team')} onWeek={() => setSheet('week')} onScore={() => setSheet('score')}
+            onStart={startSurvey} onQuick={quick} onTeam={() => setSheet('team')} onWeek={() => setSheet('week')} onHistory={() => setSheet('history')} likedCount={liked.length} onScore={() => setSheet('score')}
             onWeather={(v) => setPrefs((p) => ({ ...p, weather: v ? { day: today, v } : null }))}
             onPayday={() => setPrefs((p) => ({ ...p, payday: PAYDAY_OPTIONS[(PAYDAY_OPTIONS.indexOf(p.payday) + 1) % PAYDAY_OPTIONS.length] }))} />
         )}
@@ -344,7 +377,7 @@ function Main({ initialPrefs }) {
         {screen === 'roll' && <Roll key={rollKey} loc={prefs.loc} onDone={finishRoll} />}
         {screen === 'result' && view && (
           <Result r={view} loc={prefs.loc} team={team} teamOn={teamOn} crowd={crowd} canPost={teamOn && !!team.code}
-            nearbyOn={Cloud.nearbyAvailable} here={hereView} toast={toast} onGo={(via) => logTrend('go', via)}
+            nearbyOn={Cloud.nearbyAvailable} here={hereView} toast={toast} onGo={onGo}
             onNod={nod} onNope={nope} onReroll={() => { logTrend('reroll'); roll(); }} onShare={() => setSheet('share')} onPost={post}
             onUseReason={(text) => setRes((r) => ({ ...r, custom: text }))} onReport={report}
             onToggleReasonNod={(id) => saveMine((d) => { if (d.rnods[id]) delete d.rnods[id]; else d.rnods[id] = 1; })}
@@ -360,6 +393,11 @@ function Main({ initialPrefs }) {
           setHere({ coords: null, at: 0, locating: false, note: '' });
           setSheet(null); toast(`근무지를 ${l}(으)로 바꿨습니다.`);
         }} />
+      <AteSheet visible={!!pendingAte && !ateLater && screen === 'home' && !sheet && !(Cloud.trendsAvailable && prefs.trend == null)}
+        entry={pendingAte} onClose={() => setAteLater(true)} onAnswer={answerAte} />
+      <HistorySheet visible={sheet === 'history'} diary={prefs.diary} liked={liked} onClose={() => setSheet(null)} onAgain={again}
+        onLike={(d, v) => setPrefs((p) => ({ ...p, diary: diaryMark(p.diary, d, { like: v }) }))}
+        onShop={FEATURES.shopMemory && canOpen('place') ? (url) => openLink(url) : null} />
       <TrendSheet visible={Cloud.trendsAvailable && prefs.trend == null && screen === 'home' && !sheet}
         onAnswer={(v) => { setPrefs((p) => ({ ...p, trend: v })); toast(v ? '고마워요. 익명으로만 보냅니다.' : '알겠어요. 설정에서 언제든 바꿀 수 있어요.'); }} />
       <ShareSheet visible={sheet === 'share'} r={view} text={view ? shareText({ menu: view.menu, ans, reason: view.reason }) : ''} onClose={() => setSheet(null)} toast={toast} />

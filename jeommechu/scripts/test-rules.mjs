@@ -29,6 +29,17 @@ await t('앱이 보내는 모양 그대로면 쓸 수 있다 (격자 지역 · e
   await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ src: 'toss' })));
   await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ act: 'go', via: 'kakao' })));
 });
+await t('먹었는지 확인 기록: ate/swap 은 check 모드로만, swap 은 실제 메뉴와 함께', async () => {
+  const chk = (x) => { const d = log({ mode: 'check', ...x }); delete d.mental; delete d.stomach; delete d.companion; return d; };
+  await assertSucceeds(addDoc(collection(me, 'lunchLogs'), chk({ act: 'ate', like: true })));
+  await assertSucceeds(addDoc(collection(me, 'lunchLogs'), chk({ act: 'swap', eat: 'pho', like: false })));
+  await assertSucceeds(addDoc(collection(me, 'lunchLogs'), chk({ act: 'swap', eat: 'etc' })));
+  for (const x of [{ act: 'swap' }, { act: 'ate', eat: 'pho' }, { act: 'nod' }, { act: 'swap', eat: '김치찌개' }, { act: 'ate', like: 'yes' }]) {
+    await assertFails(addDoc(collection(me, 'lunchLogs'), chk(x)));
+  }
+  await assertFails(addDoc(collection(me, 'lunchLogs'), log({ act: 'ate' })));
+  await assertFails(addDoc(collection(me, 'lunchLogs'), log({ like: true })));
+});
 await t('출처는 store/toss 만, go 는 via 와 함께만', async () => {
   for (const extra of [{ src: 'web' }, { src: null }, { act: 'go' }, { act: 'nod', via: 'kakao' }, { act: 'go', via: 'evil.com' }]) {
     await assertFails(addDoc(collection(me, 'lunchLogs'), log(extra)));

@@ -7,7 +7,7 @@ import { captureRef } from 'react-native-view-shot';
 import Constants from 'expo-constants';
 import Slip from './components/Slip.js';
 import { Btn, Chip, Display, Fine, Mono, Row, Sheet, useTheme } from './ui.js';
-import { LOCS, MENU, PAYDAY_OPTIONS } from './data.js';
+import { LOCS, MENU, MENUS, PAYDAY_OPTIONS } from './data.js';
 import { propReason } from './engine.js';
 import { LOCATION_SUMMARY, LOCATION_TERMS, LOCATION_TERMS_URL, PRIVACY_TEXT, PRIVACY_URL, TREND_SUMMARY } from './legal.js';
 
@@ -282,6 +282,95 @@ export function SettingsSheet({ visible, prefs, teamOn, gpsAvailable, trendsAvai
         </View>
       ) : <Btn size="md" title="내 데이터 지우기" onPress={() => setConfirm(true)} />}
       <Fine style={{ textAlign: 'center' }}>{`점메추리알 ${version}`}</Fine>
+    </Sheet>
+  );
+}
+
+/* ---------- 어제 처방 먹었어요? (다음에 앱을 열 때 한 번) ---------- */
+export function AteSheet({ visible, entry, onAnswer, onClose }) {
+  const t = useTheme();
+  const [step, setStep] = useState('ask'); // ask → (pick) → like
+  const [eat, setEat] = useState(null);
+  useEffect(() => { if (visible) { setStep('ask'); setEat(null); } }, [visible, entry && entry.d]);
+  if (!entry || !MENU[entry.id]) return null;
+  const m = MENU[entry.id];
+  const [, mo, da] = entry.d.split('-').map(Number);
+  const done = (ate, like, e) => onAnswer({ d: entry.d, ate, eat: e || null, like: !!like });
+  const eaten = step === 'like' ? (eat ? MENU[eat] : m) : null;
+  return (
+    <Sheet visible={visible} title={`${mo}.${da} 처방, 드셨어요?`} onClose={onClose}>
+      {step === 'ask' ? (
+        <>
+          <Display style={{ fontSize: 21, lineHeight: 28 }}>{`${m.emoji} ${m.title}`}</Display>
+          <Btn kind="yolk" title="네, 먹었어요" onPress={() => setStep('like')} />
+          <Btn title="다른 거 먹었어요" onPress={() => setStep('pick')} />
+          <Btn size="md" title="기억 안 나요 · 건너뛰기" onPress={() => done('skip')} />
+        </>
+      ) : step === 'pick' ? (
+        <>
+          <Fine>무엇을 드셨나요?</Fine>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {MENUS.filter((x) => x.id !== m.id).map((x) => (
+              <Chip key={x.id} label={`${x.emoji} ${x.title.split(' & ')[0]}`} onPress={() => { setEat(x.id); setStep('like'); }} />
+            ))}
+            <Chip label="목록에 없음" onPress={() => done('other', false, 'etc')} />
+          </View>
+        </>
+      ) : (
+        <>
+          <Display style={{ fontSize: 21, lineHeight: 28 }}>{`${eaten.emoji} ${eaten.title}, 좋았어요?`}</Display>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn style={{ flex: 1 }} kind="yolk" title="좋았어요 👍" onPress={() => done(eat ? 'other' : 'yes', true, eat)} />
+            <Btn style={{ flex: 1 }} title="그냥 그랬어요" onPress={() => done(eat ? 'other' : 'yes', false, eat)} />
+          </View>
+          <Fine style={{ color: t.ink2 }}>좋았던 메뉴는 [내 점심 기록]에서 한 번에 다시 처방받을 수 있어요.</Fine>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+/* ---------- 내 점심 기록 ---------- */
+const ATE_LABEL = { yes: '먹음', other: '다른 거 먹음', skip: '모름' };
+export function HistorySheet({ visible, diary, liked, onAgain, onLike, onShop, onClose }) {
+  const t = useTheme();
+  const L = (Array.isArray(diary) ? diary : []).filter((e) => e && MENU[e.id]).slice().reverse();
+  return (
+    <Sheet visible={visible} title="내 점심 기록" onClose={onClose}>
+      {liked.length ? (
+        <View style={{ gap: 6 }}>
+          <Mono>좋았던 메뉴 · 눌러서 다시 처방</Mono>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {liked.slice(0, 8).map((id) => <Chip key={id} label={`${MENU[id].emoji} ${MENU[id].title.split(' & ')[0]} 다시`} onPress={() => onAgain(id)} />)}
+          </View>
+        </View>
+      ) : <Fine>먹은 메뉴에 "좋았어요"를 남기면 여기서 한 번에 다시 처방받을 수 있어요.</Fine>}
+      {L.length ? (
+        <View style={{ gap: 6 }}>
+          {L.slice(0, 30).map((e) => {
+            const ateId = e.ate === 'yes' ? e.id : e.ate === 'other' && MENU[e.eat] ? e.eat : null;
+            const [, mo, da] = e.d.split('-').map(Number);
+            const main = ateId ? MENU[ateId] : MENU[e.id];
+            return (
+              <View key={e.d} style={{ borderWidth: 1, borderColor: t.line, backgroundColor: t.paper, borderRadius: 12, padding: 10, gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Mono style={{ width: 38 }}>{`${mo}.${da}`}</Mono>
+                  <Text style={{ flex: 1, fontWeight: '700', fontSize: 14, color: t.ink }} numberOfLines={1}>{`${main.emoji} ${main.title.split(' & ')[0]}`}</Text>
+                  <Fine>{e.ate ? ATE_LABEL[e.ate] : '확인 전'}</Fine>
+                </View>
+                {e.ate === 'other' ? <Fine>{`처방은 ${MENU[e.id].title.split(' & ')[0]}${MENU[e.eat] ? '' : ' · 목록에 없는 메뉴를 드심'}`}</Fine> : null}
+                {e.shop && e.shop.name ? <Fine>{`가게: ${e.shop.name}`}</Fine> : null}
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {ateId ? <Chip label={e.like ? '👍 좋았어요' : '좋았어요?'} on={!!e.like} onPress={() => onLike(e.d, !e.like)} /> : null}
+                  <Chip label="다시 처방" onPress={() => onAgain(ateId || e.id)} />
+                  {e.shop && e.shop.url && onShop ? <Chip label="그 가게 보기" onPress={() => onShop(e.shop.url)} /> : null}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      ) : <Fine>끄덕한 처방이 여기에 쌓여요.</Fine>}
+      <Fine>이 휴대폰에만 저장됩니다. 설정의 [내 데이터 지우기]로 지울 수 있어요.</Fine>
     </Sheet>
   );
 }

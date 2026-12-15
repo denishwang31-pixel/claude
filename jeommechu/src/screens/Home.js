@@ -4,7 +4,7 @@ import Egg from '../components/Egg.js';
 import { Btn, Chip, Display, Fine, Mono, buzz, useTheme } from '../ui.js';
 import { DAYS_EN, MENU, SPEECH, WEATHER } from '../data.js';
 
-export default function Home({ prefs, cx, weekCount, teamOn, teamLabel, scoreLabel, onStart, onQuick, onTeam, onWeek, onScore, onWeather, onPayday }) {
+export default function Home({ prefs, cx, weekCount, teamOn, teamLabel, scoreLabel, likedCount, onStart, onQuick, onTeam, onWeek, onHistory, onScore, onWeather, onPayday }) {
   const t = useTheme();
   const [rolling, setRolling] = useState(false);
   const [speech, setSpeech] = useState('팀장 때문인가요, 고객사 때문인가요?');
@@ -44,6 +44,7 @@ export default function Home({ prefs, cx, weekCount, teamOn, teamLabel, scoreLab
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {teamOn ? <Btn size="md" style={{ flex: 1 }} title="팀 투표" sub={teamLabel} onPress={onTeam} /> : null}
           <Btn size="md" style={{ flex: 1 }} title="주간 리포트" sub={`이번 주 ${weekCount}회`} onPress={onWeek} />
+          <Btn size="md" style={{ flex: 1 }} title="내 점심 기록" sub={likedCount ? `좋았어요 ${likedCount}` : '먹은 것·좋았던 것'} onPress={onHistory} />
           {teamOn ? <Btn size="md" style={{ flex: 1 }} title="이유 성적표" sub={scoreLabel} onPress={onScore} /> : null}
         </View>
         <Fine style={{ textAlign: 'center' }}>

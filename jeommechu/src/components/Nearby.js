@@ -40,7 +40,7 @@ export default function Nearby({ query, title, tab, onTab, locating, locNote, on
     return () => { alive = false; };
   }, [qKey, locating]);
 
-  const go = (via, url) => { if (onGo) onGo(via); openLink(url); };
+  const go = (via, url, p) => { if (onGo) onGo(via, p); openLink(url); };
   const copy = async (text, what) => { toast && toast((await copyText(text)) ? `${what}를 복사했어요.` : '복사하지 못했어요.'); };
   const list = more ? st.places : st.places.slice(0, 5);
 
@@ -65,10 +65,10 @@ export default function Nearby({ query, title, tab, onTab, locating, locNote, on
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {PARTNERS.filter((x) => x.on && canOpen(x.linkKind) && x.link(p)).map((x) => (
-              <Btn key={x.id} size="sm" style={{ flex: 1 }} title={x.label} onPress={() => go(x.id, x.link(p))} accessibilityLabel={`${p.name} ${x.label}`} />
+              <Btn key={x.id} size="sm" style={{ flex: 1 }} title={x.label} onPress={() => go(x.id, x.link(p), p)} accessibilityLabel={`${p.name} ${x.label}`} />
             ))}
             {!canOpen('place') && p.addr ? <Btn size="sm" style={{ flex: 1 }} title="주소 복사" onPress={() => copy(p.addr, '주소')} accessibilityLabel={`${p.name} 주소 복사`} /> : null}
-            {p.phone && canOpen('tel') ? <Btn size="sm" style={{ flex: 1 }} title="전화" onPress={() => go('tel', `tel:${p.phone.replace(/[^0-9+]/g, '')}`)} accessibilityLabel={`${p.name}에 전화하기`} /> : null}
+            {p.phone && canOpen('tel') ? <Btn size="sm" style={{ flex: 1 }} title="전화" onPress={() => go('tel', `tel:${p.phone.replace(/[^0-9+]/g, '')}`, p)} accessibilityLabel={`${p.name}에 전화하기`} /> : null}
             {p.phone && !canOpen('tel') ? <Btn size="sm" style={{ flex: 1 }} title="번호 복사" onPress={() => copy(p.phone, '전화번호')} accessibilityLabel={`${p.name} 전화번호 복사`} /> : null}
           </View>
         </View>

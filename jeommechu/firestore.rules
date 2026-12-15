@@ -29,7 +29,7 @@ service cloud.firestore {
     }
 
     function validLog(d) {
-      return d.keys().hasOnly(['v', 'src', 'day', 'dow', 'wx', 'pay', 'fri', 'area', 'mode', 'mental', 'stomach', 'companion', 'menu', 'act', 'via', 'exp'])
+      return d.keys().hasOnly(['v', 'src', 'day', 'dow', 'wx', 'pay', 'fri', 'area', 'mode', 'mental', 'stomach', 'companion', 'menu', 'act', 'via', 'eat', 'like', 'exp'])
         && d.keys().hasAll(['v', 'src', 'day', 'dow', 'area', 'mode', 'menu', 'act', 'exp'])
         && d.v == 1
         // 출처: 스토어 앱 / 앱인토스 미니앱. 같은 컬렉션에 모이고 이 칸으로 나눠 본다.
@@ -42,14 +42,20 @@ service cloud.firestore {
         // 지역: 목록의 역 이름 / 약 5km 격자(geohash 5자리) / 그 밖. 직접 입력한 글은 'etc' 로만 온다.
         && d.area is string && d.area.size() <= 16
         && (d.area == 'etc' || d.area.matches('^gh:[0-9bcdefghjkmnpqrstuvwxyz]{5}$') || d.area.matches('^[가-힣0-9]{1,12}역$'))
-        && d.mode in ['survey', 'quick']
+        // check = 다음 날 "어제 처방 먹었어요?" 확인에서 온 기록
+        && d.mode in ['survey', 'quick', 'check']
         && (!('mental' in d) || d.mental in ['boss', 'client', 'empty', 'peace', 'random'])
         && (!('stomach' in d) || d.stomach in ['heavy', 'clean', 'soup', 'quick', 'random'])
         && (!('companion' in d) || d.companion in ['solo', 'buddies', 'team', 'random'])
         && d.menu is string && d.menu.matches('^[a-z]{2,20}$')
         // go = 가게 상세·예약·전화로 넘어감 (via: 어디로). 처방 → 예약 → 결제 흐름 통계의 앞부분.
-        && d.act in ['nod', 'nope', 'reroll', 'go']
+        // ate = 처방대로 먹음, swap = 다른 거 먹음(eat: 실제 메뉴, 목록에 없으면 etc). like = 좋았어요.
+        && d.act in ['nod', 'nope', 'reroll', 'go', 'ate', 'swap']
         && (d.act == 'go') == ('via' in d)
+        && (d.act == 'swap') == ('eat' in d)
+        && (d.mode == 'check') == (d.act in ['ate', 'swap'])
+        && (!('eat' in d) || d.eat == 'etc' || d.eat.matches('^[a-z]{2,20}$'))
+        && (!('like' in d) || (d.like is bool && d.act in ['ate', 'swap']))
         && (!('via' in d) || d.via in ['kakao', 'catchtable', 'tabling', 'tel'])
         // 보낸 시각은 받지 않는다(at 칸 없음). exp 도 그날 0시 기준이라 시각이 남지 않는다.
         // exp: 자동 삭제 시각(약 3년 뒤). Firestore TTL 정책이 이 칸을 보고 지운다(RELEASE.md).

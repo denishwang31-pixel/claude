@@ -27,4 +27,7 @@ export const FEATURES = {
   gps: true,
   trends: true,
   team: false,
+  // 내 점심 기록에 "넘어간 가게"(이름·카카오 장소 주소)도 남길지. 휴대폰 안에만 저장되지만
+  // 카카오 검색 결과 저장 금지 조건에 걸릴 수 있어 카카오에 확인받기 전까지 끈다. (README 「내 점심 기록」)
+  shopMemory: false,
 };

@@ -222,6 +222,36 @@ t('예약 경로 목록이 기록 via 와 맞고, 켜진 것은 공개 경로(�
   assert.deepEqual(PARTNERS.filter((p) => p.on).map((p) => p.id), ['kakao']);
   assert.equal(PARTNERS[0].link({ url: 'https://place.map.kakao.com/1' }), 'https://place.map.kakao.com/1');
 });
+t('내 점심 기록: 끄덕하면 하루 한 칸, 다음 날 "먹었어요?" 한 번', () => {
+  let D = E.diaryAdd([], { id: 'sundae', now: at('2026-12-14T12:05:00') });
+  D = E.diaryAdd(D, { id: 'pho', now: at('2026-12-14T12:20:00') }); // 같은 날 다시 끄덕 → 메뉴만 바뀜
+  assert.equal(D.length, 1); assert.equal(D[0].id, 'pho');
+  assert.equal(E.diaryPending(D, at('2026-12-14T18:00:00')), null, '당일에는 묻지 않는다');
+  assert.equal(E.diaryPending(D, at('2026-12-15T09:00:00')).d, '2026-12-14');
+  assert.equal(E.diaryPending(D, at('2026-12-19T09:00:00')), null, '3일 넘게 지나면 묻지 않는다');
+  D = E.diaryMark(D, '2026-12-14', { ate: 'yes', like: true });
+  assert.equal(E.diaryPending(D, at('2026-12-15T09:00:00')), null, '답하면 다시 묻지 않는다');
+  assert.equal(E.diaryAdd(D, { id: 'sundae', now: at('2026-12-14T13:00:00') })[0].id, 'pho', '답한 날은 바뀌지 않는다');
+});
+t('좋았던 메뉴: 실제로 먹은 메뉴 기준, 많이·최근 순', () => {
+  const D = [
+    { d: '2026-12-10', id: 'pho', ate: 'yes', like: true },
+    { d: '2026-12-11', id: 'pho', ate: 'other', eat: 'sundae', like: true },
+    { d: '2026-12-12', id: 'sundae', ate: 'yes', like: true },
+    { d: '2026-12-13', id: 'pho', ate: 'skip', like: true },
+    { d: '2026-12-14', id: 'pho', ate: 'other', eat: 'etc', like: true },
+  ];
+  assert.deepEqual(E.diaryLiked(D), ['sundae', 'pho']);
+});
+t('먹었는지 기록(트렌드): 처방한 날짜로, 다른 거 먹음은 실제 메뉴(없으면 etc)만', () => {
+  const e = E.ateEntry({ e: { d: '2026-12-14', id: 'pho', ate: 'other', eat: 'sundae', like: true }, area: '강남역', src: 'toss' });
+  assert.deepEqual(e, { v: 1, src: 'toss', day: '2026-12-14', dow: 1, area: '강남역', mode: 'check', menu: 'pho', act: 'swap', like: true, eat: 'sundae' });
+  assert.equal(E.ateEntry({ e: { d: '2026-12-14', id: 'pho', ate: 'other', eat: '우리집밥' }, src: 'store' }).eat, 'etc');
+  assert.equal(E.ateEntry({ e: { d: '2026-12-14', id: 'pho', ate: 'yes' }, src: 'store' }).act, 'ate');
+  assert.equal(E.ateEntry({ e: { d: '2026-12-14', id: 'pho', ate: 'skip' }, src: 'store' }), null);
+  assert.equal(E.ateEntry({ e: { d: '2026-12-14', id: 'pho', ate: 'yes' }, src: 'web' }), null);
+  for (const k of Object.keys(e)) assert.ok(ruleKeys.includes(k), `규칙에 없는 칸: ${k}`);
+});
 t('규칙이 받는 값 목록이 앱의 날씨·답·메뉴와 맞다', () => {
   for (const [w] of WEATHER) assert.ok(RULES.includes(`'${w}'`), `규칙에 날씨 ${w} 없음`);
   for (const q of QUESTIONS) for (const [v] of q.opts) assert.ok(new RegExp(`d\\.${q.key} in \\[[^\\]]*'${v}'`).test(RULES), `규칙에 ${q.key}=${v} 없음`);

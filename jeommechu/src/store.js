@@ -13,6 +13,7 @@ export const DEFAULTS = {
   haptics: true,
   hist: [],          // 최근 끄덕한 메뉴 [{ id, t }] — 다음 추천에서 뒤로 미는 데 쓴다
   log: [],           // 주간 리포트용 [{ id, m, t }]
+  diary: [],         // 내 점심 기록 [{ d, id, ate, eat, like, shop? }] — engine.js diaryAdd
   nods: 0,
   name: '',          // 팀에서 보일 닉네임
   team: null,        // 팀 코드
