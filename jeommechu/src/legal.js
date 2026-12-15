@@ -12,10 +12,10 @@
      LBS_STATUS     위치기반서비스사업 신고 상태. 예: '신고 완료 (제2026-0000호)'
                     ⚠️ "내 위치로 찾기"(src/features.js 의 gps)를 켠 채 출시하려면 채워야 한다. RELEASE.md 「위치기반서비스 신고」.
    비어 있으면 `npm run release:check` 가 실패하고, 출시용(production) 빌드 workflow 도 거기서 멈춘다. */
-export const OWNER = '';
-export const CONTACT_EMAIL = '';
+export const OWNER = '황동현';
+export const CONTACT_EMAIL = 'denis.hwang31@gmail.com';
 export const ADDRESS = '';
-export const PRIVACY_URL = '';
+export const PRIVACY_URL = 'https://denishwang31-pixel.github.io/claude/jeommechu/legal/privacy.html';
 export const LOCATION_TERMS_URL = PRIVACY_URL ? PRIVACY_URL.replace(/privacy\.html$/, 'location.html') : '';
 export const LBS_STATUS = '';
 export const EFFECTIVE_DATE = '2026-12-15';

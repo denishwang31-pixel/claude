@@ -4,7 +4,7 @@
 스토어 문구·데이터 보안 답변은 [STORE.md](STORE.md), 기술 설명은 [README.md](README.md).
 
 출시 전 자동 점검: `npm run release:check`. 출시용(production) 빌드는 이 점검에 걸리면 멈춘다.
-지금 걸리는 것은 두 가지다. ① 처리방침·약관 빈칸 ② Firebase 설정(`src/firebaseConfig.js`)이 비어 있음.
+지금 걸리는 것은 두 가지다. ① 위치약관 빈칸(주소·신고 상태) ② Firebase 설정(`src/firebaseConfig.js`)이 비어 있음.
 target API 36, AAB, 아이콘, 스토어 그림, 위치 권한(앞에서만, 백그라운드 차단)은 통과했다.
 
 > 순서 요약: 0 정하기 → 1 위치기반서비스 신고 → 2 Firebase → 3 카카오 → 4 서버 배포 → 5 빈칸 → 6 테스트 APK → 7 AAB → 8 Play Console
@@ -82,11 +82,11 @@ target API 36, AAB, 아이콘, 스토어 그림, 위치 권한(앞에서만, 백
 
 | 칸 | 넣을 것 |
 |---|---|
-| `OWNER` | 개인정보 보호책임자 겸 위치정보관리책임자 (본인 이름 또는 상호) |
-| `CONTACT_EMAIL` | 문의 이메일 (Play 스토어 페이지에도 공개된다) |
-| `ADDRESS` | 사업자 주소 (위치약관 필수 항목, 위치정보법 제18조) |
-| `PRIVACY_URL` | `https://denishwang31-pixel.github.io/claude/jeommechu/legal/privacy.html` |
-| `LBS_STATUS` | 1번의 신고 상태 (gps 를 끄면 비워도 된다) |
+| `OWNER` | ✅ 채움 |
+| `CONTACT_EMAIL` | ✅ 채움 (Play 스토어 페이지에도 공개된다) |
+| `PRIVACY_URL` | ✅ 채움 — 브라우저로 한 번 열어 볼 것 (`…/legal/privacy.html`, `…/legal/location.html`) |
+| `ADDRESS` | ⬜ 사업자 주소 (위치약관 필수 항목, 위치정보법 제18조) |
+| `LBS_STATUS` | ⬜ 1번의 신고 상태 (gps 를 끄면 비워도 된다) |
 
 Claude에게 값을 알려 주면 넣고 `npm run legal` 로 웹 페이지(처리방침·위치약관 두 장)를 다시 만들어 커밋한다.
 GitHub Pages 는 켜져 있어서 푸시하면 주소 내용이 바뀐다.
