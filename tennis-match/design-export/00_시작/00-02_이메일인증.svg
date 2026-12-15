@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<title>00-02_이메일인증.svg</title>
+<desc>Court · 00_시작 · 들어가는 법: 이메일로 새로 가입한 직후</desc>
+<defs><clipPath id="본문영역"><rect x="0" y="47" width="390" height="777"/></clipPath></defs>
+<g id="00-02_이메일인증.svg">
+<rect x="0" y="0" width="390" height="844" fill="#F8FAFC"/>
+<g id="본문" clip-path="url(#본문영역)">
+
+<g id="로고"><rect x="159" y="175" width="72" height="72" rx="20" fill="#0E6B4F"/><circle cx="195" cy="211" r="18" fill="none" stroke="#8FD6B8" stroke-width="3"/><path d="M182 199 Q195 211 182 223 M208 199 Q195 211 208 223" fill="none" stroke="#8FD6B8" stroke-width="2.4"/><text x="195" y="287" font-family="Noto Sans KR" font-size="30" font-weight="800" fill="#0F172A" text-anchor="middle">Court</text></g><text x="195" y="337" font-family="Noto Sans KR" font-size="22" font-weight="800" fill="#0F172A" text-anchor="middle">이메일을 확인해 주세요</text><text x="195" y="376.2" font-family="Noto Sans KR" font-size="14" font-weight="500" fill="#475569" text-anchor="middle">user@example.com 으로 인증 메일을 보냈습니다</text><text x="195" y="402.59999999999997" font-family="Noto Sans KR" font-size="14" font-weight="500" fill="#475569" text-anchor="middle">메일의 링크를 누른 뒤 아래 버튼을 눌러 주세요</text><g id="버튼 인증을 마쳤어요"><rect x="16" y="442.99999999999994" width="358" height="52" rx="12" fill="#0E6B4F"/><text x="195" y="474.99999999999994" font-family="Noto Sans KR" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">인증을 마쳤어요</text></g><g id="버튼 인증 메일 다시 보내기"><rect x="16" y="506.99999999999994" width="358" height="52" rx="12" fill="#F1F5F9"/><text x="195" y="539" font-family="Noto Sans KR" font-size="16" font-weight="700" fill="#0F172A" text-anchor="middle">인증 메일 다시 보내기</text></g><g id="버튼 다른 계정으로 로그인"><rect x="16" y="571" width="358" height="52" rx="12" fill="#FFFFFF" stroke="#0E6B4F" stroke-width="1"/><text x="195" y="603" font-family="Noto Sans KR" font-size="16" font-weight="700" fill="#0E6B4F" text-anchor="middle">다른 계정으로 로그인</text></g>
+</g>
+
+
+<g id="상태표시줄"><text x="32" y="32" font-family="Noto Sans KR" font-size="16" font-weight="700" fill="#0F172A">9:41</text><rect x="316" y="21" width="18" height="11" rx="2" fill="#0F172A"/><path d="M340 32 a9 9 0 0 1 14 0" fill="none" stroke="#0F172A" stroke-width="2"/><rect x="358" y="20" width="22" height="12" rx="3.5" fill="none" stroke="#0F172A" stroke-width="1.2"/><rect x="360" y="22" width="16" height="8" rx="2" fill="#0F172A"/></g>
+<rect x="128" y="831" width="134" height="5" rx="2.5" fill="#0F172A"/>
+</g>
+</svg>
