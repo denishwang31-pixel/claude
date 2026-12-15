@@ -208,7 +208,22 @@
       profile: **production** = 앱스토어·TestFlight IPA · **preview-ios-device** = 기기 등록한 아이폰만 · preview 는 시뮬레이터용이라 막는다.
       빌드 전에 app.json 의 애플 로그인 설정을 확인하고, 올라간 iOS 빌드 번호도 저장소에 적는다
 - [ ] [주인] EAS 에 애플 인증 연결 — 비대화형이라 workflow 가 애플 계정에 로그인할 수 없다. 처음 한 번은 expo.dev ›
-      credentials › iOS 에서 인증서를 만들거나 App Store Connect API 키를 expo.dev 에 등록. iOS 알림은 APNs 키도 필요(EAS 가 같이 만든다)
+      credentials › iOS 에서 인증서를 만들거나 App Store Connect API 키를 expo.dev 에 등록. iOS 알림용 APNs 키는 아래 항목
+- [ ] **iOS 푸시(APNs) — 아이폰에 Expo 푸시가 도착하게** (2026-12-15 추가, 첫 iOS 빌드 전에)
+      코드 쪽은 이미 된다: expo-notifications 플러그인이 iOS 푸시 권한(aps-environment)을 넣고, 토큰은 projectId 로
+      받는다(src/lib/notifications.js). **빠진 것은 APNs 키뿐**이다 — 없으면 토큰은 받아져도 Expo 가 애플에 못 보내
+      아이폰에 알림이 안 온다(안드로이드는 FCM 이라 상관없음).
+      ⚠️ workflow 빌드는 비대화형이라 EAS 가 APNs 키를 **스스로 만들지 못한다**. 아래 둘 중 하나를 사용자가 직접 한다.
+  - [ ] [주인] 방법 A (권장) — 컴퓨터에서 `npx eas-cli credentials` 실행 → iOS → production → Push Notifications 키 설정.
+        애플 계정으로 로그인하면 EAS 가 키를 만들어 expo.dev 에 저장한다.
+  - [ ] [주인] 방법 B — developer.apple.com/account/resources/authkeys/list 에서 새 키를 만들 때 **Apple Push Notifications service (APNs)** 체크
+        → .p8 파일 내려받기(**한 번만** 받을 수 있으니 안전한 곳에 보관, 저장소·채팅에 올리지 말 것) · Key ID · Team ID 메모
+        → expo.dev 프로젝트 › Credentials › iOS › 번들 ID `com.donghyun.tennismatch` › Push key 에 업로드.
+  - [ ] [주인] expo.dev 의 iOS credentials 에 번들 ID `com.donghyun.tennismatch` 로 Push key 가 붙어 있는지 눈으로 확인
+  - [ ] [확인] TestFlight 로 받은 **실제 아이폰**에서: 처음 실행 때 알림 허용 → [더보기] → **알림 상태**가
+        `받아서 저장됨` → [나에게 테스트 알림] → 아이폰에 알림 도착(앱을 닫은 상태에서도 한 번 더).
+        실패하면 알림 상태 화면의 실패 사유를 그대로 적어 둔다 (시뮬레이터는 푸시를 못 받으니 꼭 실기기).
+      키를 바꾸거나 새로 만들어도 **새 빌드는 필요 없다**(키는 Expo 서버가 쓰는 것). 키를 지우면 그 순간부터 아이폰 알림이 멈춘다.
 - [ ] [주인] App Store 개인정보 항목(Play 데이터 보안 양식과 같은 내용) · 스크린샷(6.7"/6.5")
 - [x] 애플 로그인 + 계정 삭제 시 토큰 철회(위, 코드 끝 · 콘솔 설정은 [주인])
 
