@@ -203,7 +203,24 @@
 - [ ] [주인] Firebase 콘솔에서 프로젝트 **공개 이름**을 Court 로 — 인증·재설정 메일의 보내는 이름과 제목에 쓰인다
 
 ### 0-4. iOS 출시 (안드로이드 다음)
-- [ ] [주인] Apple Developer 가입(위) · App Store Connect 앱 만들기
+- [x] [주인] Apple Developer 가입 승인 · App Store Connect 열림 (2026-12-15)
+- [ ] [주인] App Store Connect › 앱 › **새로운 앱**: 플랫폼 iOS · 번들 ID `com.donghyun.tennismatch` · SKU 아무거나(예: court-ios)
+      → 만든 뒤 **앱 정보**의 **Apple ID(숫자)** 를 GitHub Secrets 에 `ASC_APP_ID` 로 넣는다
+- [ ] [주인] **컴퓨터에서 한 번** (맥 아니어도 됨, Node 만 있으면 됨) — 이것 하나로 아래 3가지가 한꺼번에 준비된다
+      `npx eas-cli login` → 저장소의 tennis-match 폴더에서 `npx eas-cli credentials -p ios` → **production** 고르고 애플 계정 로그인
+        ① Build Credentials: 배포 인증서 + 프로비저닝 프로필 (EAS 가 만들게 둔다) — 없으면 workflow 빌드가 멈춘다
+        ② Push Notifications: APNs 키 (EAS 가 만들게 둔다) — 아래 iOS 푸시 항목
+        ③ App Store Connect API Key: 제출용 키 (EAS 가 만들게 둔다) — 없으면 TestFlight 자동 업로드가 멈춘다
+      ⚠️ 애플 2단계 인증 코드가 휴대폰으로 온다 · 키 파일(.p8)은 저장소·채팅에 올리지 않는다
+- [x] [코드] 「테니스매치 빌드」에 **submit** 옵션 (2026-12-15) — 대상 ios · 종류 production · submit 체크 →
+      빌드 끝나면 App Store Connect(TestFlight)로 자동 업로드. **심사 제출은 하지 않는다**. ASC_APP_ID 는 러너 안에서만 eas.json 에 넣는다
+- [ ] [주인] 빌드 실행 → 10~30분 뒤 App Store Connect › TestFlight 에 빌드가 「처리 중」→「테스트 준비 완료」
+- [ ] [주인] TestFlight **외부 테스터 공개 링크**
+        · TestFlight › 테스트 정보: 베타 앱 설명 · 피드백 이메일 · 개인정보처리방침 URL · 심사용 로그인 정보(데모 계정)
+        · 외부 그룹 만들기 → 빌드 추가 → **베타 앱 심사**(Beta App Review)에 제출 — ⚠️ 이건 App Store 출시 심사와 별개인
+          TestFlight 전용 짧은 검토(보통 하루 안쪽)이며, **외부 링크는 이 통과 없이는 안 열린다**. 제출은 주인이 결정
+        · 통과 후 그 그룹에서 **공개 링크 활성화** → 링크 공유 (인원 상한 설정 가능)
+        · 내부 테스터(App Store Connect 사용자, 최대 100명)는 베타 심사 없이 바로 설치된다 — 먼저 내 아이폰으로 확인할 때 쓴다
 - [x] [코드] iOS 빌드 workflow — 「테니스매치 빌드」 platform=ios (2026-12-12)
       profile: **production** = 앱스토어·TestFlight IPA · **preview-ios-device** = 기기 등록한 아이폰만 · preview 는 시뮬레이터용이라 막는다.
       빌드 전에 app.json 의 애플 로그인 설정을 확인하고, 올라간 iOS 빌드 번호도 저장소에 적는다

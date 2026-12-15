@@ -39,6 +39,10 @@ on:
         type: choice
         options: [preview, production, preview-ios-device, development]
         default: preview
+      submit:
+        description: 'iOS production 빌드를 App Store Connect(TestFlight)에 자동 업로드 — 심사 제출은 하지 않는다. ASC_APP_ID 시크릿과 expo.dev 의 App Store Connect API 키가 먼저 있어야 한다'
+        type: boolean
+        default: false
       wait:
         description: '빌드가 끝날 때까지 기다리기 (20~40분. 끄면 링크만 받고 바로 끝난다)'
         type: boolean
@@ -218,6 +222,8 @@ jobs:
           KAKAO_NATIVE_KEY: ${{ secrets.KAKAO_NATIVE_KEY }}
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
           APPLE_SERVICE_ID: ${{ secrets.APPLE_SERVICE_ID }}
+          # App Store Connect 의 앱 번호(Apple ID, 숫자 10자리 정도). 비밀은 아니지만 저장소에 적지 않고 시크릿으로 받는다.
+          ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
         run: |
           if [ -z "$EXPO_TOKEN_RAW" ]; then
             echo "::error::EXPO_TOKEN 시크릿이 비어 있습니다."
@@ -242,11 +248,32 @@ jobs:
           WAIT="--no-wait"
           if [ "${{ inputs.wait }}" = "true" ]; then WAIT=""; fi
 
+          # TestFlight 자동 업로드 (eas submit). 업로드만 한다 — App Store 심사 제출은 하지 않는다.
+          # 빌드가 EAS 서버에서 끝나면 EAS 가 이어서 올리므로 --no-wait 여도 된다.
+          SUBMIT=""
+          if [ "${{ inputs.submit }}" = "true" ]; then
+            if [ "${{ inputs.profile }}" != "production" ] || [ "${{ inputs.platform }}" = "android" ]; then
+              echo "::error::자동 업로드는 iOS production 빌드에서만 씁니다. 대상 ios · 종류 production 으로 돌려 주세요."
+              exit 1
+            fi
+            if ! printf '%s' "$ASC_APP_ID" | grep -Eq '^[0-9]{6,15}$'; then
+              echo "::error::ASC_APP_ID 시크릿이 없거나 숫자가 아닙니다. App Store Connect › 앱 › 앱 정보의 Apple ID(숫자)를 시크릿에 넣어 주세요."
+              exit 1
+            fi
+            # 러너 안에서만 eas.json 에 앱 번호를 넣는다(저장소에는 안 적는다)
+            node -e "const f='eas.json',j=require('./'+f);j.submit=j.submit||{};j.submit.production=j.submit.production||{};j.submit.production.ios={...(j.submit.production.ios||{}),ascAppId:process.env.ASC_APP_ID};require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
+            SUBMIT="--auto-submit"
+            echo "빌드가 끝나면 App Store Connect(TestFlight)로 자동 업로드합니다 — 심사 제출은 안 함"
+          fi
+
           npx --yes eas-cli@$EAS_CLI build \
             --platform "${{ inputs.platform }}" \
             --profile "${{ inputs.profile }}" \
             --non-interactive \
+            $SUBMIT \
             $WAIT
+          # 앱 번호를 넣은 eas.json 은 되돌린다 (다음 단계의 커밋에 섞이지 않게)
+          git checkout -- eas.json
 
       # ⚠️ versionCode 는 빌드마다 올라가야 한다
       #    플레이는 같은 번호의 업로드를 거부하고, 휴대폰은 더 낮은 번호의 APK 를
@@ -303,6 +330,11 @@ jobs:
             echo ""
             echo "⚠️ 애플 개발자 사이트의 App ID 에 **Sign In with Apple** 기능이 켜져 있어야 합니다(EAS 가 인증서를 만들 때 켜 준다)."
             echo "\`preview-ios-device\` 는 설치할 아이폰의 기기 등록(UDID)이 먼저 필요합니다."
+            echo ""
+            echo "**2-1. iOS 자동 업로드(submit)가 막혔다**"
+            echo ""
+            echo "업로드에는 App Store Connect API 키가 expo.dev 에 있어야 합니다. 컴퓨터에서 \`npx eas-cli credentials -p ios\` → production → App Store Connect API Key 로 한 번 등록하세요."
+            echo "빌드는 됐는데 업로드만 실패했다면 다시 빌드할 필요 없이 expo.dev 의 그 빌드 화면에서 Submit 을 누르면 됩니다."
             echo ""
             echo "**3. EAS 무료 한도를 다 썼다**"
             echo ""
