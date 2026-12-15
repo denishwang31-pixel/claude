@@ -56,7 +56,7 @@
 5. 주간 리포트
 
 찍는 법: preview APK 를 깔고 휴대폰 스크린샷. 또는 `npm run web` 후 브라우저 개발자 도구에서 390×844 로 캡처.
-그래픽 이미지(1024×500)는 노란 바탕(#FFC21A) + 알 + 앱 이름이면 충분하다. 아이콘 원본은 `assets/icon.png`.
+Play 앱 아이콘 `store/play-icon-512.png`(512×512, 32비트), 그래픽 이미지 `store/feature-graphic-1024x500.png` 은 만들어 두었다(`node scripts/make-assets.mjs`).
 
 ## Play 데이터 보안(Data safety) 답변
 

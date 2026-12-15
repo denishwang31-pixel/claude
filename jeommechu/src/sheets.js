@@ -203,10 +203,10 @@ export function SettingsSheet({ visible, prefs, teamOn, onClose, onPayday, onHap
         <Switch value={!!prefs.haptics} onValueChange={onHaptics} trackColor={{ true: t.yolk, false: t.line }} thumbColor={t.paper} />
       </View>
       <View style={{ height: 1, backgroundColor: t.line }} />
-      {PRIVACY_URL
-        ? <Btn size="md" title="개인정보 처리방침" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} />
-        : <Btn size="md" title={showPolicy ? '개인정보 처리방침 접기' : '개인정보 처리방침'} onPress={() => setShowPolicy(!showPolicy)} />}
+      {/* 앱 안 글을 먼저 보여 준다 — 인터넷이 없거나 웹 주소가 죽어도 방침은 늘 읽힌다(심사관이 자주 확인). */}
+      <Btn size="md" title={showPolicy ? '개인정보 처리방침 접기' : '개인정보 처리방침'} onPress={() => setShowPolicy(!showPolicy)} />
       {showPolicy ? <Text style={{ fontSize: 12, lineHeight: 19, color: t.ink2 }}>{PRIVACY_TEXT}</Text> : null}
+      {showPolicy && PRIVACY_URL ? <Btn size="sm" title="웹에서 보기" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} /> : null}
       {confirm ? (
         <View style={{ gap: 8 }}>
           <Fine>{teamOn ? '이 휴대폰의 기록과 팀에 올린 내 표·제보·익명 계정을 모두 지웁니다. 되돌릴 수 없어요.' : '이 휴대폰에 저장된 처방 기록과 설정을 모두 지웁니다. 되돌릴 수 없어요.'}</Fine>

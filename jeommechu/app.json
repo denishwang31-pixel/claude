@@ -4,7 +4,11 @@
     "slug": "jeommechu",
     "scheme": "jeommechu",
     "version": "1.0.0",
-    "platforms": ["android", "ios", "web"],
+    "platforms": [
+      "android",
+      "ios",
+      "web"
+    ],
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -14,7 +18,9 @@
     "android": {
       "package": "com.donghyun.jeommechu",
       "versionCode": 1,
-      "permissions": ["VIBRATE"],
+      "permissions": [
+        "VIBRATE"
+      ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -47,12 +53,27 @@
           "imageWidth": 180,
           "resizeMode": "contain",
           "backgroundColor": "#F5F0E4",
-          "dark": { "image": "./assets/splash-icon.png", "backgroundColor": "#1D1610" }
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#1D1610"
+          }
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36,
+            "minSdkVersion": 24
+          }
         }
       ]
     ],
     "owner": "denis-hwang",
-    "runtimeVersion": { "policy": "appVersion" },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "extra": {}
   }
 }

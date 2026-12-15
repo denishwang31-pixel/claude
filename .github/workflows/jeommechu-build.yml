@@ -131,6 +131,12 @@ jobs:
           "
           echo "projectId: $PID"
 
+      # 출시 점검: 처리방침 빈칸, targetSdk 36, AAB, 아이콘 크기 …
+      # production(플레이 제출용)은 하나라도 걸리면 여기서 멈춘다. preview(테스트 APK)는 경고만.
+      - name: 출시 점검
+        continue-on-error: ${{ inputs.profile != 'production' }}
+        run: npm run release:check
+
       - name: 빌드
         id: build
         continue-on-error: true

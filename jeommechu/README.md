@@ -57,6 +57,9 @@ npm test           # 로직 검사 (19건)
 
 ### ② 플레이 스토어
 
+> 클릭 순서 전체는 **[RELEASE.md](RELEASE.md)** 에 있다.
+
+
 1. Google Play Console 가입 (1회 $25). 개인 개발자 계정은 **비공개 테스트 12명 × 14일**을 거쳐야 프로덕션 신청이 열린다 → 광화문 팀원들로 채우면 된다.
 2. 빌드 workflow 를 profile `production` 으로 → `.aab` 다운로드 → Play Console → 테스트 → 비공개 테스트에 업로드.
 3. 스토어 등록 문구·데이터 보안 답변은 **[STORE.md](STORE.md)** 에 다 적어 두었다.
@@ -69,9 +72,8 @@ iOS 는 심사가 "기능이 너무 단순하다(4.2)"로 반려하는 경우가
 
 ### ④ 개인정보 처리방침 웹 주소
 
-`legal/privacy.html` 이 이미 만들어져 있다(`npm run legal` 이 `src/legal.js` 글로 만든다).
-GitHub Pages·Firebase Hosting·노션 공개 페이지 중 아무 데나 올리고,
-그 주소를 `src/legal.js` 의 `PRIVACY_URL` 에 넣는다. 문의 이메일도 `CONTACT` 에 넣는다.
+`src/legal.js` 의 빈칸 3개(보호책임자·문의 이메일·웹 주소)를 채우고 GitHub Pages로 올린다.
+순서는 **[RELEASE.md](RELEASE.md) 1~2번**에 있다. 빈칸이 남아 있으면 `npm run release:check` 와 출시용 빌드가 멈춘다.
 
 ### ⑤ 출시 뒤 고치기 — OTA
 
