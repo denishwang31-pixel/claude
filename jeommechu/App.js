@@ -10,7 +10,7 @@
      서버(Firebase)           근처 가게 중계(functions/), 익명 트렌드 기록(동의 시), 팀(꺼짐) — src/cloud.js
    ============================================================ */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, Linking, Pressable, Share, Text, View, useColorScheme } from 'react-native';
+import { Animated, BackHandler, Linking, Pressable, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -22,6 +22,9 @@ import Roll from './src/screens/Roll.js';
 import Result from './src/screens/Result.js';
 import { LocationSheet, ScoreSheet, SettingsSheet, ShareSheet, TeamSheet, TrendSheet, WeekSheet } from './src/sheets.js';
 import { DARK, LIGHT, ThemeCtx, buzz, setHaptics } from './src/ui.js';
+import { IS_TOSS, SOURCE } from './src/target.js';
+import { tossOnBack } from './src/toss';
+import { shareText as shareOut } from './src/links.js';
 import { DEFAULTS, clearPrefs, loadPrefs, savePrefs } from './src/store.js';
 import { LOC_COORDS, PAYDAY_OPTIONS } from './src/data.js';
 import {
@@ -124,10 +127,11 @@ function Main({ initialPrefs }) {
   };
 
   /* ---------- 트렌드 기록 (동의했을 때만, 익명) ---------- */
-  const logTrend = (act) => {
-    if (!Cloud.trendsAvailable || prefs.trend !== true || !res) return;
+  //   src: 스토어 앱 / 토스 미니앱 — 같은 서버에 모이고 이 칸으로 나눠 본다(src/target.js).
+  const logTrend = (act, via) => {
+    if (!Cloud.trendsAvailable || prefs.trend !== true || !res || !SOURCE) return;
     const area = trendArea({ loc: prefs.loc, coords: hereView.gps ? here.coords : null, stations: LOC_COORDS });
-    Cloud.logLunch(trendEntry({ ans: ansRef.current, cx, menu: res.menu, act, area, now: new Date() }));
+    Cloud.logLunch(trendEntry({ ans: ansRef.current, cx, menu: res.menu, act, via, area, src: SOURCE, now: new Date() }));
   };
 
   /* ---------- 팀 ---------- */
@@ -209,9 +213,11 @@ function Main({ initialPrefs }) {
     return false;
   }, [screen, step]);
   useEffect(() => {
+    // 토스 미니앱: 토스 내비게이션 바의 뒤로가기. 홈에서 누르면 미니앱을 닫는다(앱인토스 검수: 모든 화면에서 나갈 수 있어야 함).
+    if (IS_TOSS) return tossOnBack(() => (sheet ? (setSheet(null), true) : back()));
     const sub = BackHandler.addEventListener('hardwareBackPress', back);
     return () => sub.remove();
-  }, [back]);
+  }, [back, sheet]);
 
   /* ---------- 처방전 ---------- */
   const view = res ? (() => {
@@ -296,7 +302,7 @@ function Main({ initialPrefs }) {
     setPrefs((p) => ({ ...p, team: null })); setTeam({ code: null, uid: null, people: {}, status: 'idle', busy: false });
     toast('팀에서 나왔습니다.');
   };
-  const invite = () => Share.share({ message: `점메추리알 우리 팀 코드: ${team.code}\n앱에서 [팀 투표 → 코드로 참가]에 넣으세요.\njeommechu://team/${team.code}` }).catch(() => {});
+  const invite = () => shareOut(`점메추리알 우리 팀 코드: ${team.code}\n앱에서 [팀 투표 → 코드로 참가]에 넣으세요.${IS_TOSS ? '' : `\njeommechu://team/${team.code}`}`);
 
   const deleteAll = async () => {
     try { await Team.deleteAccount(team.code); } catch (e) { /* 팀 기능 꺼짐 */ }
@@ -316,7 +322,7 @@ function Main({ initialPrefs }) {
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={['top', 'left', 'right', 'bottom']}>
       {/* 상단 바 */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderStyle: 'dashed', borderColor: t.line }}>
-        {screen !== 'home' ? <IconBtn label="뒤로" glyph="‹" onPress={back} big /> : null}
+        {screen !== 'home' && !IS_TOSS ? <IconBtn label="뒤로" glyph="‹" onPress={back} big /> : null}
         <Pressable onPress={() => setSheet('loc')} accessibilityRole="button" accessibilityLabel="근무 지역 바꾸기"
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: t.line, backgroundColor: t.paper, flexShrink: 1 }}>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.red }} />
@@ -338,7 +344,7 @@ function Main({ initialPrefs }) {
         {screen === 'roll' && <Roll key={rollKey} loc={prefs.loc} onDone={finishRoll} />}
         {screen === 'result' && view && (
           <Result r={view} loc={prefs.loc} team={team} teamOn={teamOn} crowd={crowd} canPost={teamOn && !!team.code}
-            nearbyOn={Cloud.nearbyAvailable} here={hereView}
+            nearbyOn={Cloud.nearbyAvailable} here={hereView} toast={toast} onGo={(via) => logTrend('go', via)}
             onNod={nod} onNope={nope} onReroll={() => { logTrend('reroll'); roll(); }} onShare={() => setSheet('share')} onPost={post}
             onUseReason={(text) => setRes((r) => ({ ...r, custom: text }))} onReport={report}
             onToggleReasonNod={(id) => saveMine((d) => { if (d.rnods[id]) delete d.rnods[id]; else d.rnods[id] = 1; })}

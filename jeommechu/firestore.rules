@@ -29,9 +29,11 @@ service cloud.firestore {
     }
 
     function validLog(d) {
-      return d.keys().hasOnly(['v', 'day', 'dow', 'wx', 'pay', 'fri', 'area', 'mode', 'mental', 'stomach', 'companion', 'menu', 'act', 'at', 'exp'])
-        && d.keys().hasAll(['v', 'day', 'dow', 'area', 'mode', 'menu', 'act', 'at', 'exp'])
+      return d.keys().hasOnly(['v', 'src', 'day', 'dow', 'wx', 'pay', 'fri', 'area', 'mode', 'mental', 'stomach', 'companion', 'menu', 'act', 'via', 'exp'])
+        && d.keys().hasAll(['v', 'src', 'day', 'dow', 'area', 'mode', 'menu', 'act', 'exp'])
         && d.v == 1
+        // 출처: 스토어 앱 / 앱인토스 미니앱. 같은 컬렉션에 모이고 이 칸으로 나눠 본다.
+        && d.src in ['store', 'toss']
         && d.day is string && d.day.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$')
         && d.dow is int && d.dow >= 0 && d.dow <= 6
         && (!('wx' in d) || d.wx == null || d.wx in ['sun', 'rain', 'snow', 'heat', 'cold'])
@@ -45,8 +47,11 @@ service cloud.firestore {
         && (!('stomach' in d) || d.stomach in ['heavy', 'clean', 'soup', 'quick', 'random'])
         && (!('companion' in d) || d.companion in ['solo', 'buddies', 'team', 'random'])
         && d.menu is string && d.menu.matches('^[a-z]{2,20}$')
-        && d.act in ['nod', 'nope', 'reroll']
-        && d.at == request.time
+        // go = 가게 상세·예약·전화로 넘어감 (via: 어디로). 처방 → 예약 → 결제 흐름 통계의 앞부분.
+        && d.act in ['nod', 'nope', 'reroll', 'go']
+        && (d.act == 'go') == ('via' in d)
+        && (!('via' in d) || d.via in ['kakao', 'catchtable', 'tabling', 'tel'])
+        // 보낸 시각은 받지 않는다(at 칸 없음). exp 도 그날 0시 기준이라 시각이 남지 않는다.
         // exp: 자동 삭제 시각(약 3년 뒤). Firestore TTL 정책이 이 칸을 보고 지운다(RELEASE.md).
         && d.exp is timestamp
         && d.exp > request.time + duration.value(1000, 'd')

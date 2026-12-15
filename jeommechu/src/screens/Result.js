@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Text, TextInput, View } from 'react-native';
+import { canOpen, copyText, openLink } from '../links.js';
 import Slip from '../components/Slip.js';
 import { Btn, Chip, Fine, Mono, useTheme } from '../ui.js';
 import { mapLinks, nearbyQuery } from '../engine.js';
@@ -18,7 +19,7 @@ function useTyped(text) {
 }
 
 export default function Result({
-  r, loc, team, teamOn, crowd, canPost, nearbyOn, here,
+  r, loc, team, teamOn, crowd, canPost, nearbyOn, here, onGo, toast,
   onNod, onNope, onReroll, onShare, onPost, onUseReason, onReport, onToggleReasonNod, onDeleteReason,
 }) {
   const t = useTheme();
@@ -39,7 +40,8 @@ export default function Result({
   const scroll = useRef(null);
   useEffect(() => { scroll.current && scroll.current.scrollTo({ y: 0, animated: false }); }, [r.menu.id]);
 
-  const open = (url) => Linking.openURL(url).catch(() => {});
+  const open = (url) => openLink(url);
+  const mapOk = canOpen('map');
 
   return (
     <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
@@ -48,19 +50,23 @@ export default function Result({
       <View style={{ gap: 8 }}>
         {nearbyOn ? (
           <Nearby query={query} tab={tab} onTab={setTab} locating={!!(here && here.locating)} locNote={here && here.note}
-            title={`${placeName} 근처 ${tab === 'cafe' ? '카페' : r.menu.kw}`} />
+            title={`${placeName} 근처 ${tab === 'cafe' ? '카페' : r.menu.kw}`} onGo={onGo} toast={toast} />
         ) : <Mono>{`${loc} 근처 ${r.menu.kw} 찾기`}</Mono>}
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Btn size="md" style={{ flex: 1 }} title="카카오맵에서 보기" onPress={() => open(links.kakao)} />
-          <Btn size="md" style={{ flex: 1 }} title="네이버 지도에서 보기" onPress={() => open(links.naver)} />
-        </View>
+        {mapOk ? (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn size="md" style={{ flex: 1 }} title="카카오맵에서 보기" onPress={() => open(links.kakao)} />
+            <Btn size="md" style={{ flex: 1 }} title="네이버 지도에서 보기" onPress={() => open(links.naver)} />
+          </View>
+        ) : !nearbyOn ? (
+          <Btn size="md" title="검색어 복사" onPress={async () => { toast && toast((await copyText(`${where} ${r.menu.kw}`.trim())) ? '검색어를 복사했어요. 지도 앱에 붙여 넣으세요.' : '복사하지 못했어요.'); }} />
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: t.line, borderRadius: 12, padding: 12 }}>
           <Text style={{ fontSize: 22 }}>☕</Text>
           <View style={{ flex: 1 }}>
             <Text style={{ fontWeight: '700', fontSize: 13, color: t.ink }}>{`식후 페어링: ${r.f.dessert}`}</Text>
             <Fine>{r.f.dessertWhy}</Fine>
           </View>
-          <Btn size="sm" title="카페 찾기" onPress={() => (nearbyOn ? setTab('cafe') : open(cafe.kakao))} />
+          {nearbyOn || mapOk ? <Btn size="sm" title="카페 찾기" onPress={() => (nearbyOn ? setTab('cafe') : open(cafe.kakao))} /> : null}
         </View>
       </View>
 

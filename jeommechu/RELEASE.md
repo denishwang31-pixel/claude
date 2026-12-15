@@ -1,7 +1,7 @@
 # 점메추리알 첫 출시 순서 (근처 가게 · 내 위치 · 익명 트렌드 포함)
 
 태블릿 브라우저만으로 할 수 있게 적었다. **굵은 글씨 = 직접 눌러야 하는 것.**
-스토어 문구·데이터 보안 답변은 [STORE.md](STORE.md), 기술 설명은 [README.md](README.md).
+스토어 문구·데이터 보안 답변은 [STORE.md](STORE.md), 기술 설명은 [README.md](README.md), 토스 미니앱판은 [TOSS.md](TOSS.md).
 
 출시 전 자동 점검: `npm run release:check`. 출시용(production) 빌드는 이 점검에 걸리면 멈춘다.
 지금 걸리는 것은 두 가지다. ① 위치약관 빈칸(주소·신고 상태) ② Firebase 설정(`src/firebaseConfig.js`)이 비어 있음.

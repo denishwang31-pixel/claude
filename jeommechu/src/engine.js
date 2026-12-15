@@ -252,14 +252,18 @@ export function trendArea({ loc, coords, stations = {} }) {
   return 'etc';
 }
 
-export function trendEntry({ ans, cx, menu, act, area, now }) {
-  if (!menu || !['nod', 'nope', 'reroll'].includes(act)) return null;
+export const TREND_ACTS = ['nod', 'nope', 'reroll', 'go'];
+export const TREND_VIA = ['kakao', 'catchtable', 'tabling', 'tel'];
+export function trendEntry({ ans, cx, menu, act, area, now, src, via }) {
+  if (!menu || !TREND_ACTS.includes(act) || !['store', 'toss'].includes(src)) return null;
+  if (act === 'go' && !TREND_VIA.includes(via)) return null;
   const quick = ans && ans.mental === 'random';
   const e = {
-    v: 1, day: dayKey(now), dow: now.getDay(), area: area || 'etc',
+    v: 1, src, day: dayKey(now), dow: now.getDay(), area: area || 'etc',
     mode: quick ? 'quick' : 'survey', menu: menu.id, act,
     pay: !!(cx && cx.pay), fri: !!(cx && cx.fri), wx: (cx && cx.w) || null,
   };
+  if (act === 'go') e.via = via;
   if (!quick && ans) {
     if (ans.mental) e.mental = ans.mental;
     if (ans.stomach) e.stomach = ans.stomach;

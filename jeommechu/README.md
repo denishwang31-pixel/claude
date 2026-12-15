@@ -4,6 +4,7 @@
 > 질문 3개 → 메추리알 굴리기 → "처방전"(진단·사유·식후 디저트·주의) → 단톡방에 이미지로 공유.
 
 Expo SDK 54 · React Native 0.81 · 자바스크립트. 안드로이드·iOS·웹이 한 코드로 돈다.
+같은 코드로 **토스 앱 안의 미니앱(앱인토스)** 도 만든다 → [TOSS.md](TOSS.md) (`npm run build:toss`).
 
 ---
 
@@ -54,7 +55,8 @@ cd jeommechu
 npm install
 npm start          # QR 이 뜨면 휴대폰의 Expo Go 로 찍는다
 npm run web        # 브라우저로 보기
-npm test           # 로직 검사 (28건)
+npm test           # 로직 검사 (31건)
+npm run build:toss # 토스 미니앱 묶음(jeommechu.ait)
 npm run test:functions  # 서버 함수 검사
 npm run test:rules      # 보안 규칙 검사 (Java 필요)
 ```
@@ -137,7 +139,7 @@ Firebase 프로젝트·익명 로그인·Firestore 만들기는 RELEASE.md 2번�
 
 ## 6. 검증한 것 / 안 한 것
 
-- ✅ 로직 검사 28건 (`npm test`), 서버 함수 6건 (`npm run test:functions`, 카카오 응답은 흉내), 보안 규칙 8건 (`npm run test:rules`, Firestore 에뮬레이터)
+- ✅ 로직 검사 31건 (`npm test`), 서버 함수 6건 (`npm run test:functions`, 카카오 응답은 흉내), 보안 규칙 9건 (`npm run test:rules`, Firestore 에뮬레이터)
 - ✅ 안드로이드 번들 생성, 웹 빌드로 동의 화면·내 위치·트렌드 동의·설정 흐름 클릭 테스트 (좌표가 저장소에 남지 않는 것 확인)
 - ⬜ 실제 카카오 키·Firebase 프로젝트로 호출 — 2~4번 끝난 뒤 확인 필요
 - ⬜ 실제 휴대폰 설치 — 위치 권한 창, GPS 꺼짐, 이미지 카드 공유, 진동, 폰트 (RELEASE.md 6번 목록)
@@ -148,7 +150,10 @@ Firebase 프로젝트·익명 로그인·Firestore 만들기는 RELEASE.md 2번�
 App.js              화면 전환·상태·위치·트렌드 기록
 src/data.js         메뉴 13종, 이유, 질문, 문구  ← 운영 중 가장 자주 고칠 곳
 src/engine.js       고르기·점수·이유·리포트 (순수 함수, 테스트 대상)
-src/features.js     기능 스위치 (nearby · gps · trends · team)
+src/features.js     기능 스위치 (nearby · gps · trends · team) + 토스판 외부 링크(TOSS_LINKS)
+src/target.js       빌드 종류 app / toss / web, 서버 기록 출처(src)
+src/toss.web.js     앱인토스 SDK 연결 (토스판만) · src/toss.js 는 스토어 앱용 빈 껍데기
+src/links.js        링크·공유·복사 한 곳 · src/partners.js 예약 경로(카카오 / 캐치테이블·테이블링 자리)
 src/cloud.js        Firebase (익명 로그인, nearby 호출, 트렌드 기록)
 src/location.js     위치 권한·현재 위치 (메모리에만)
 src/team.js         팀 문서 (이번 출시에서 꺼짐)
@@ -158,4 +163,5 @@ src/sheets.js       근무지·공유·팀·주간·성적표·설정
 scripts/            test-logic · test-rules · make-assets(아이콘) · build-legal(처리방침·위치약관) · release-check
 firestore.rules     보안 규칙 (트렌드 기록 · 위치 이용 기록 · 팀)
 legal/              처리방침 · 위치약관 웹 페이지 (npm run legal 로 생성)
+apps-in-toss.config.ts  토스 미니앱 설정 (앱 이름·권한)
 ```

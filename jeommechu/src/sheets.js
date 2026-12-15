@@ -1,7 +1,7 @@
 /* 아래에서 올라오는 시트들 */
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, Share, Switch, Text, TextInput, View } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import { Platform, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { canOpen, copyText, openLink, shareText } from './links.js';
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 import Constants from 'expo-constants';
@@ -98,8 +98,8 @@ export function ShareSheet({ visible, r, text, onClose, toast }) {
       <Slip ref={card} card f={r.f} menu={r.menu} reason={r.reason} reasonLabel={r.label} nodded={r.nodded} />
       {canImage ? <Btn kind="yolk" title={busy ? '이미지 만드는 중…' : '처방전 이미지로 보내기'} disabled={busy} onPress={shareImage} /> : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Btn size="md" style={{ flex: 1 }} title="글로 보내기" onPress={() => Share.share({ message: text }).catch(() => {})} />
-        <Btn size="md" style={{ flex: 1 }} title="문구 복사" onPress={async () => { await Clipboard.setStringAsync(text); toast('복사했습니다. 단톡방에 붙여넣으세요.'); }} />
+        <Btn size="md" style={{ flex: 1 }} title="글로 보내기" onPress={() => shareText(text)} />
+        <Btn size="md" style={{ flex: 1 }} title="문구 복사" onPress={async () => { if (!(await copyText(text))) { toast('복사하지 못했어요.'); return; } toast('복사했습니다. 단톡방에 붙여넣으세요.'); }} />
       </View>
       <Fine>보내기를 누르면 휴대폰 공유 창이 열립니다. 카카오톡·슬랙을 고르면 됩니다.</Fine>
     </Sheet>
@@ -194,8 +194,8 @@ export function WeekSheet({ visible, report, onClose, toast }) {
       <View>{report.lines.map(([k, v]) => <Row key={k} label={k} value={v} />)}</View>
       {report.lines.length ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Btn size="md" style={{ flex: 1 }} kind="yolk" title="리포트 보내기" onPress={() => Share.share({ message: report.text }).catch(() => {})} />
-          <Btn size="md" style={{ flex: 1 }} title="복사" onPress={async () => { await Clipboard.setStringAsync(report.text); toast('리포트를 복사했습니다.'); }} />
+          <Btn size="md" style={{ flex: 1 }} kind="yolk" title="리포트 보내기" onPress={() => shareText(report.text)} />
+          <Btn size="md" style={{ flex: 1 }} title="복사" onPress={async () => { if (!(await copyText(report.text))) { toast('복사하지 못했어요.'); return; } toast('리포트를 복사했습니다.'); }} />
         </View>
       ) : null}
       <Fine>끄덕한 처방만 셉니다. 이 휴대폰에만 저장되고 팀에 공유되지 않습니다.</Fine>
@@ -268,10 +268,10 @@ export function SettingsSheet({ visible, prefs, teamOn, gpsAvailable, trendsAvai
       {/* 앱 안 글을 먼저 보여 준다 — 인터넷이 없거나 웹 주소가 죽어도 방침은 늘 읽힌다(심사관이 자주 확인). */}
       <Btn size="md" title={showPolicy ? '개인정보 처리방침 접기' : '개인정보 처리방침'} onPress={() => setShowPolicy(!showPolicy)} />
       {showPolicy ? <Text style={{ fontSize: 12, lineHeight: 19, color: t.ink2 }}>{PRIVACY_TEXT}</Text> : null}
-      {showPolicy && PRIVACY_URL ? <Btn size="sm" title="웹에서 보기" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} /> : null}
+      {showPolicy && PRIVACY_URL && canOpen('legal') ? <Btn size="sm" title="웹에서 보기" onPress={() => openLink(PRIVACY_URL)} /> : null}
       {gpsAvailable ? <Btn size="md" title={showTerms ? '위치기반서비스 이용약관 접기' : '위치기반서비스 이용약관'} onPress={() => setShowTerms(!showTerms)} /> : null}
       {showTerms ? <Text style={{ fontSize: 12, lineHeight: 19, color: t.ink2 }}>{LOCATION_TERMS}</Text> : null}
-      {showTerms && LOCATION_TERMS_URL ? <Btn size="sm" title="웹에서 보기" onPress={() => Linking.openURL(LOCATION_TERMS_URL).catch(() => {})} /> : null}
+      {showTerms && LOCATION_TERMS_URL && canOpen('legal') ? <Btn size="sm" title="웹에서 보기" onPress={() => openLink(LOCATION_TERMS_URL)} /> : null}
       {confirm ? (
         <View style={{ gap: 8 }}>
           <Fine>{teamOn ? '이 휴대폰의 기록과 팀에 올린 내 표·제보·익명 계정을 모두 지웁니다. 되돌릴 수 없어요.' : '이 휴대폰에 저장된 처방 기록과 설정, 서버의 익명 계정을 지웁니다. 이미 보낸 트렌드 기록은 누구 것인지 알 수 없어 남습니다. 되돌릴 수 없어요.'}</Fine>

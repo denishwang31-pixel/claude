@@ -8,3 +8,5 @@ web-build/
 android/
 ios/
 .firebaserc
+dist-toss/
+*.ait

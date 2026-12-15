@@ -3,8 +3,12 @@
    · 얻은 좌표는 저장하지 않는다. 부른 쪽(App.js)이 메모리에만 들고 있다가 버린다.
    · 권한을 거절하면 지역 목록으로 돌아간다. 다시 묻지 않는다(설정에서 켜도록 안내). */
 import * as Location from 'expo-location';
+import { IS_TOSS } from './target.js';
+import { tossAskLocation, tossCoords } from './toss';
+// 토스 미니앱판은 토스 앱의 위치 기능(앱인토스 SDK)을 쓴다. 받은 좌표를 다루는 방식은 똑같다.
 
 export async function askPermission() {
+  if (IS_TOSS) return tossAskLocation();
   try {
     const r = await Location.requestForegroundPermissionsAsync();
     return r.status === 'granted';
@@ -14,6 +18,7 @@ export async function askPermission() {
 const timeout = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
 
 export async function currentCoords() {
+  if (IS_TOSS) return tossCoords();
   try {
     const p = await Location.getForegroundPermissionsAsync();
     if (p.status !== 'granted') return { error: 'denied' };

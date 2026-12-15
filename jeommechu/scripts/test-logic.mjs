@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MENUS, MENU, QUESTIONS, CTXR, LOCS, LOC_COORDS, WEATHER } from '../src/data.js';
 import * as E from '../src/engine.js';
+import { PARTNERS, VIA } from '../src/partners.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log(`  ✓ ${name}`); };
@@ -189,15 +190,37 @@ t('지역: 내 위치=5km 격자, 목록 역=역 이름, 직접 입력=etc (입�
   assert.equal(E.trendArea({ loc: '우리회사 3층', stations: LOC_COORDS }), 'etc');
 });
 t('기록 한 건: 사람을 알아볼 칸이 없고, 보안 규칙이 받는 칸만 쓴다', () => {
-  const e = E.trendEntry({ ans: { mental: 'boss', stomach: 'soup', companion: 'solo' }, cx: { w: 'rain', pay: true, fri: false }, menu: MENU.sundae, act: 'nod', area: '광화문역', now: at('2026-12-15T12:10:00') });
-  assert.deepEqual(e, { v: 1, day: '2026-12-15', dow: 2, area: '광화문역', mode: 'survey', menu: 'sundae', act: 'nod', pay: true, fri: false, wx: 'rain', mental: 'boss', stomach: 'soup', companion: 'solo' });
-  for (const k of [...Object.keys(e), 'at', 'exp']) assert.ok(ruleKeys.includes(k), `규칙에 없는 칸: ${k}`);
-  for (const bad of ['uid', 'name', 'lat', 'lng', 'time', 'device']) assert.ok(!ruleKeys.includes(bad), `규칙이 ${bad} 를 받는다`);
+  const e = E.trendEntry({ ans: { mental: 'boss', stomach: 'soup', companion: 'solo' }, cx: { w: 'rain', pay: true, fri: false }, menu: MENU.sundae, act: 'nod', area: '광화문역', src: 'store', now: at('2026-12-15T12:10:00') });
+  assert.deepEqual(e, { v: 1, src: 'store', day: '2026-12-15', dow: 2, area: '광화문역', mode: 'survey', menu: 'sundae', act: 'nod', pay: true, fri: false, wx: 'rain', mental: 'boss', stomach: 'soup', companion: 'solo' });
+  for (const k of [...Object.keys(e), 'exp']) assert.ok(ruleKeys.includes(k), `규칙에 없는 칸: ${k}`);
+  for (const bad of ['uid', 'name', 'lat', 'lng', 'time', 'at', 'device', 'place']) assert.ok(!ruleKeys.includes(bad), `규칙이 ${bad} 를 받는다`);
 });
 t('바로 처방(질문 없음)은 답을 넣지 않고, 이상한 행동은 기록하지 않는다', () => {
-  const e = E.trendEntry({ ans: { mental: 'random', stomach: 'random', companion: 'random' }, cx: { w: null, pay: false, fri: true }, menu: MENU.pho, act: 'reroll', area: 'etc', now: at('2026-12-18T12:00:00') });
+  const e = E.trendEntry({ ans: { mental: 'random', stomach: 'random', companion: 'random' }, cx: { w: null, pay: false, fri: true }, menu: MENU.pho, act: 'reroll', area: 'etc', src: 'toss', now: at('2026-12-18T12:00:00') });
   assert.equal(e.mode, 'quick'); assert.equal('mental' in e, false); assert.equal(e.fri, true); assert.equal(e.wx, null);
-  assert.equal(E.trendEntry({ ans: {}, cx: {}, menu: MENU.pho, act: 'share', area: 'etc', now: new Date() }), null);
+  assert.equal(E.trendEntry({ ans: {}, cx: {}, menu: MENU.pho, act: 'share', area: 'etc', src: 'store', now: new Date() }), null);
+});
+t('출처(스토어/토스)가 없거나 개발용 웹이면 기록하지 않는다', () => {
+  const base = { ans: {}, cx: {}, menu: MENU.pho, act: 'nod', area: 'etc', now: new Date() };
+  assert.equal(E.trendEntry(base), null);
+  assert.equal(E.trendEntry({ ...base, src: 'web' }), null);
+  assert.equal(E.trendEntry({ ...base, src: 'toss' }).src, 'toss');
+});
+t('가게로 넘어감(go)은 어디로(via)만 남기고, via 없는 go·이상한 via 는 버린다', () => {
+  const base = { ans: {}, cx: {}, menu: MENU.pho, area: '강남역', src: 'store', now: new Date() };
+  const e = E.trendEntry({ ...base, act: 'go', via: 'kakao' });
+  assert.equal(e.act, 'go'); assert.equal(e.via, 'kakao');
+  assert.equal(E.trendEntry({ ...base, act: 'go' }), null);
+  assert.equal(E.trendEntry({ ...base, act: 'go', via: 'https://evil' }), null);
+  assert.equal('via' in E.trendEntry({ ...base, act: 'nod', via: 'kakao' }), false);
+  for (const v of E.TREND_VIA) assert.ok(RULES.includes(`'${v}'`), `규칙에 via ${v} 없음`);
+  for (const a of E.TREND_ACTS) assert.ok(RULES.includes(`'${a}'`), `규칙에 act ${a} 없음`);
+});
+t('예약 경로 목록이 기록 via 와 맞고, 켜진 것은 공개 경로(카카오)뿐', () => {
+  for (const p of PARTNERS) assert.ok(E.TREND_VIA.includes(p.id), `via 에 ${p.id} 없음`);
+  assert.deepEqual([...VIA].sort(), [...E.TREND_VIA].sort());
+  assert.deepEqual(PARTNERS.filter((p) => p.on).map((p) => p.id), ['kakao']);
+  assert.equal(PARTNERS[0].link({ url: 'https://place.map.kakao.com/1' }), 'https://place.map.kakao.com/1');
 });
 t('규칙이 받는 값 목록이 앱의 날씨·답·메뉴와 맞다', () => {
   for (const [w] of WEATHER) assert.ok(RULES.includes(`'${w}'`), `규칙에 날씨 ${w} 없음`);

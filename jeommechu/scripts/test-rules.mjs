@@ -16,9 +16,9 @@ const me = env.authenticatedContext('u1').firestore();
 const anon = env.unauthenticatedContext().firestore();
 const days = (d) => Timestamp.fromMillis(Date.now() + d * 86400000);
 const log = (extra = {}) => ({
-  v: 1, day: '2026-12-15', dow: 2, area: '광화문역', mode: 'survey', menu: 'sundae', act: 'nod',
+  v: 1, src: 'store', day: '2026-12-15', dow: 2, area: '광화문역', mode: 'survey', menu: 'sundae', act: 'nod',
   pay: false, fri: false, wx: 'rain', mental: 'boss', stomach: 'soup', companion: 'solo',
-  at: serverTimestamp(), exp: days(1095), ...extra,
+  exp: days(1095), ...extra,
 });
 
 console.log('트렌드 기록 (lunchLogs)');
@@ -26,6 +26,15 @@ await t('앱이 보내는 모양 그대로면 쓸 수 있다 (격자 지역 · e
   await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log()));
   await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ area: 'gh:wydm9', mode: 'quick', mental: 'random', stomach: 'random', companion: 'random', wx: null })));
   await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ area: 'etc' })));
+  await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ src: 'toss' })));
+  await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ act: 'go', via: 'kakao' })));
+});
+await t('출처는 store/toss 만, go 는 via 와 함께만', async () => {
+  for (const extra of [{ src: 'web' }, { src: null }, { act: 'go' }, { act: 'nod', via: 'kakao' }, { act: 'go', via: 'evil.com' }]) {
+    await assertFails(addDoc(collection(me, 'lunchLogs'), log(extra)));
+  }
+  const noSrc = log(); delete noSrc.src;
+  await assertFails(addDoc(collection(me, 'lunchLogs'), noSrc));
 });
 await t('로그인 없이는 못 쓴다', async () => {
   await assertFails(addDoc(collection(anon, 'lunchLogs'), log()));
@@ -40,7 +49,8 @@ await t('직접 쓴 동네 이름·이상한 값은 거부', async () => {
     await assertFails(addDoc(collection(me, 'lunchLogs'), log(extra)));
   }
 });
-await t('시각은 서버 시각만, 삭제 시각은 약 3년 뒤만', async () => {
+await t('보낸 시각 칸은 받지 않고, 삭제 시각은 약 3년 뒤만', async () => {
+  await assertFails(addDoc(collection(me, 'lunchLogs'), log({ at: serverTimestamp() })));
   await assertFails(addDoc(collection(me, 'lunchLogs'), log({ at: Timestamp.fromMillis(Date.now()) })));
   await assertFails(addDoc(collection(me, 'lunchLogs'), log({ exp: days(30) })));
   await assertFails(addDoc(collection(me, 'lunchLogs'), log({ exp: days(3650) })));

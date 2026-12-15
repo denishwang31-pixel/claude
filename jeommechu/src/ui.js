@@ -5,6 +5,8 @@ import React, { createContext, useContext } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import { IS_TOSS } from './target.js';
+import { tossHaptic } from './toss';
 
 export const LIGHT = {
   bg: '#F5F0E4', paper: '#FFFDF8', ink: '#2A1D13', ink2: '#766553', line: '#D9CDB6',
@@ -30,7 +32,9 @@ export const useTheme = () => useContext(ThemeCtx);
 let hapticsOn = true;
 export function setHaptics(v) { hapticsOn = v; }
 export function buzz(kind = 'light') {
-  if (!hapticsOn || Platform.OS === 'web') return;
+  if (!hapticsOn) return;
+  if (IS_TOSS) { tossHaptic(kind); return; }
+  if (Platform.OS === 'web') return;
   try {
     if (kind === 'success') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     else if (kind === 'heavy') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);

@@ -11,7 +11,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { initializeApp, getApps } from 'firebase/app';
 import * as FirebaseAuth from 'firebase/auth';
-import { getFirestore, collection, addDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { getFirestore, collection, addDoc, Timestamp } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { firebaseConfig } from './firebaseConfig.js';
 import { FEATURES } from './features.js';
@@ -68,8 +68,9 @@ export async function logLunch(entry) {
   try {
     await ensureUser();
     // exp: 3년 뒤 자동 삭제(Firestore TTL). 처리방침의 보유 기간과 같아야 한다.
-    const exp = Timestamp.fromMillis(Date.now() + 3 * 365 * 24 * 3600 * 1000);
-    await addDoc(collection(db, 'lunchLogs'), { ...entry, at: serverTimestamp(), exp });
+    //   보낸 시각이 남지 않게 그날 0시(한국 시간) 기준으로 계산한다. 기록에 시각 칸은 없다.
+    const exp = Timestamp.fromMillis(Date.parse(`${entry.day}T00:00:00+09:00`) + 3 * 365 * 24 * 3600 * 1000);
+    await addDoc(collection(db, 'lunchLogs'), { ...entry, exp });
   } catch (e) { /* 오프라인·서버 꺼짐: 버린다 */ }
 }
 

@@ -60,6 +60,18 @@ jobs:
       - name: 안드로이드 번들 만들어 보기
         run: npm run check:bundle
 
+      # 앱인토스(토스 미니앱) 묶음. 만든 .ait 는 이 실행의 Artifacts 에서 받아 앱인토스 콘솔에 올릴 수 있다(TOSS.md).
+      - name: 토스 미니앱 묶음(.ait) 만들기
+        run: |
+          npm run build:toss
+          test -s jeommechu.ait
+      - name: 토스 미니앱 묶음 보관
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeommechu-toss-ait
+          path: jeommechu/jeommechu.ait
+          retention-days: 14
+
       # 개인정보 처리방침: 앱 안의 글(src/legal.js)과 웹 페이지(legal/privacy.html)가 같은지.
       # 한쪽만 고치면 스토어 심사에서 "앱과 웹의 방침이 다르다"로 걸릴 수 있다.
       - name: 처방침 웹 페이지가 최신인지

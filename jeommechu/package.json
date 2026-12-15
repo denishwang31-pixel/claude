@@ -13,9 +13,12 @@
     "legal": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-legal.mjs",
     "release:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-check.mjs",
     "test:functions": "npm test --prefix functions",
-    "test:rules": "npx --yes firebase-tools@15.27.0 emulators:exec --only firestore --project demo-jeommechu \"node scripts/test-rules.mjs\""
+    "test:rules": "npx --yes firebase-tools@15.27.0 emulators:exec --only firestore --project demo-jeommechu \"node scripts/test-rules.mjs\"",
+    "build:toss": "EXPO_PUBLIC_TARGET=toss expo export --platform web --output-dir dist-toss && ait build",
+    "deploy:toss": "ait deploy"
   },
   "dependencies": {
+    "@apps-in-toss/web-framework": "3.13.0",
     "@expo-google-fonts/jua": "^0.4.1",
     "@expo/metro-runtime": "~6.1.2",
     "@react-native-async-storage/async-storage": "2.2.0",
