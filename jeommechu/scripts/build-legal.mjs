@@ -8,30 +8,34 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PRIVACY_TEXT } from '../src/legal.js';
+import { PRIVACY_TEXT, LOCATION_TERMS } from '../src/legal.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const [title, ...rest] = PRIVACY_TEXT.split('\n');
+function page(text) {
+const [title, ...rest] = text.split('\n');
 const body = rest
   .join('\n')
   .trim()
   .split(/\n\s*\n/)
   .map((block) => {
     const lines = block.split('\n');
-    const head = lines[0].match(/^\d+\./) ? `<h2>${esc(lines.shift())}</h2>` : '';
+    // "제1조 (목적) 본문…" 은 제목과 본문을 나눈다.
+    const art = lines[0].match(/^(제\d+조 \([^)]+\))\s*(.*)$/);
+    if (art) { lines.shift(); if (art[2]) lines.unshift(art[2]); lines.unshift(art[1]); }
+    const head = lines[0].match(/^(\d+\.|제\d+조)/) ? `<h2>${esc(lines.shift())}</h2>` : '';
+    if (!lines.length) return head;
     const items = lines.map((l) => `<li>${esc(l.replace(/^·\s*/, ''))}</li>`).join('\n');
     return `${head}\n<ul>\n${items}\n</ul>`;
   })
   .join('\n');
-
-const html = `<!doctype html>
+return `<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>점메추리알 개인정보 처리방침</title>
+<title>${esc(title.replace(/ \(시행일.*$/, ''))}</title>
 <style>
   :root { color-scheme: light dark; --bg:#F5F0E4; --fg:#2A2118; --sub:#6B5E4E; --line:#E2D9C6; }
   @media (prefers-color-scheme: dark) { :root { --bg:#1D1610; --fg:#F3EADB; --sub:#B8A98F; --line:#3A2F24; } }
@@ -51,7 +55,9 @@ ${body}
 </html>
 `;
 
-const out = join(root, 'legal', 'privacy.html');
-mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, html);
-console.log('legal/privacy.html 만듦');
+}
+
+mkdirSync(join(root, 'legal'), { recursive: true });
+writeFileSync(join(root, 'legal', 'privacy.html'), page(PRIVACY_TEXT));
+writeFileSync(join(root, 'legal', 'location.html'), page(LOCATION_TERMS));
+console.log('legal/privacy.html, legal/location.html 만듦');

@@ -11,7 +11,8 @@
 | 카테고리 | 라이프스타일 (대안: 음식 및 음료) |
 | 콘텐츠 등급 | 전체이용가 (설문: 폭력·성적·도박·사용자 간 채팅 없음*) |
 | 가격 | 무료, 광고 없음, 인앱 결제 없음 |
-| 개인정보 처리방침 | `legal/privacy.html` 을 올린 주소 |
+| 개인정보 처리방침 | `https://denishwang31-pixel.github.io/claude/jeommechu/legal/privacy.html` |
+| 위치기반서비스 이용약관 | `https://denishwang31-pixel.github.io/claude/jeommechu/legal/location.html` (스토어 칸은 없음 — 앱 안·처리방침에서 연결) |
 
 \* 팀 기능을 켜면 "사용자가 만든 콘텐츠(이유 제보)"가 생긴다. 그때는 콘텐츠 등급 설문에서 **사용자 간 상호작용: 예**로 바꾸고,
    팀 코드를 아는 사람끼리만 보인다는 점을 적는다.
@@ -40,11 +41,16 @@
 📤 단톡방에 처방전 이미지로 공유
 "반박 시 네가 쏘는 걸로 간주함" 도장까지 찍어서 보냅니다.
 
+📍 처방전 안에서 바로 근처 가게
+처방된 메뉴를 파는 근처 식당과 카페를 거리순으로 보여 줍니다. 상세 화면에서 예약 가능한 가게는 바로 예약까지.
+내 위치는 원할 때만 쓰고 저장하지 않으며, 역 목록에서 골라도 됩니다.
+
 📊 주간 리포트
 이번 주 내가 끄덕인 점심을 한눈에.
 
-· 회원가입 없음 · 광고 없음 · 위치 권한 없음
-· 기록은 내 휴대폰에만 저장됩니다.
+· 회원가입 없음 · 광고 없음
+· 처방 기록은 내 휴대폰에만 저장됩니다.
+· 장소 정보 제공: 카카오
 ```
 
 ## 스크린샷 (휴대폰 최소 2장, 권장 4~6장)
@@ -58,36 +64,52 @@
 찍는 법: preview APK 를 깔고 휴대폰 스크린샷. 또는 `npm run web` 후 브라우저 개발자 도구에서 390×844 로 캡처.
 Play 앱 아이콘 `store/play-icon-512.png`(512×512, 32비트), 그래픽 이미지 `store/feature-graphic-1024x500.png` 은 만들어 두었다(`node scripts/make-assets.mjs`).
 
-## Play 데이터 보안(Data safety) 답변
+## Play 데이터 보안(Data safety) 답변 — 초안
 
-**팀 기능 꺼진 첫 출시 기준**
+첫 출시 범위(근처 가게 + 내 위치 + 익명 트렌드, 팀 기능 꺼짐) 기준. 처리방침(`src/legal.js`)과 같은 내용이어야 한다.
+⚠️ 초안이다. Play 의 "공유"·"익명" 정의는 해석 여지가 있어 보수적으로(더 많이 밝히는 쪽으로) 적었다.
+
+**개요 질문**
 
 | 질문 | 답 |
 |---|---|
-| 사용자 데이터를 수집하거나 공유하나요? | **아니요** (모든 기록은 기기 안에만 저장, 서버 전송 없음) |
-| 데이터 암호화 | 해당 없음 |
-| 데이터 삭제 요청 방법 | 앱 설정 → 내 데이터 지우기 / 앱 삭제 |
+| 필수 데이터 유형을 수집하거나 공유하나요? | **예** |
+| 전송 중 암호화되나요? | **예** (모든 서버 통신 HTTPS) |
+| 사용자가 데이터 삭제를 요청할 수 있나요? | **예** — 앱 설정 → [내 데이터 지우기] (익명 계정 삭제), 처리방침의 이메일 |
+| 계정 생성 | 앱에서 계정을 만들 수 없음 (익명 인증만, 로그인 화면 없음) → 계정 삭제 URL 불필요 |
 
-**팀 기능을 켠 뒤** (OTA 전에 답변부터 바꿀 것)
+**데이터 유형별**
 
-| 데이터 유형 | 수집 | 공유 | 목적 | 선택 사항? |
-|---|---|---|---|---|
-| 개인 정보 → 이름 (닉네임) | 예 | 아니요 | 앱 기능 | 예 (팀 기능 쓸 때만) |
-| 개인 정보 → 사용자 ID (익명 ID) | 예 | 아니요 | 앱 기능 | 예 |
-| 앱 활동 → 기타 사용자 생성 콘텐츠 (이유 제보·투표) | 예 | 아니요 | 앱 기능 | 예 |
+| 데이터 유형 | 수집 | 공유 | 일시적 처리 | 필수/선택 | 목적 |
+|---|---|---|---|---|---|
+| 위치 → **정밀한 위치** | 예 | 예* (카카오에 장소 검색용) | **예** (저장 안 함) | 선택 ("내 위치로 찾기") | 앱 기능 |
+| 위치 → 대략적인 위치 | 예 | 아니요 | 아니요 | 선택 (트렌드 참여) | 분석 — 약 5km 구역 이름만 |
+| 앱 활동 → 앱 상호작용 | 예 | 아니요 | 아니요 | 선택 (트렌드 참여) | 분석 — 고른 답·처방 메뉴·끄덕/반박 |
+| 기기 또는 기타 ID | 예 | 아니요 | 아니요 | 선택 (근처 가게·트렌드를 쓸 때) | 사기 방지·보안 — Firebase 익명 인증 ID |
 
-- 전송 중 암호화: **예** (Firebase HTTPS)
-- 삭제 요청: **예** — 앱 안 [팀 나가기] / [내 데이터 지우기]
+\* 카카오 로컬 API 는 우리가 부탁해 검색을 해 주는 "서비스 제공업체"로 볼 여지도 있지만(그러면 "공유 아님"),
+   위치정보법상 제3자 제공으로 동의를 받고 있으므로 Play 에도 **공유: 예**로 맞춘다.
+   역 목록으로 찾을 때 보내는 역 좌표는 개인 정보가 아니다.
 
-## App Store 개인정보 라벨 (iOS)
+**적지 않는 것**: 이름·이메일·전화번호·연락처·사진·결제·건강 정보 — 모으지 않는다.
+**광고 ID**: 쓰지 않는다 (Play Console 「광고 ID」 선언: 사용 안 함).
 
-- 첫 출시: **데이터를 수집하지 않음**
-- 팀 기능 후: 사용자 콘텐츠 · 식별자(사용자 ID) — 앱 기능, 사용자와 연결됨, 추적 안 함
+**위치 권한 선언** (Play Console → 앱 콘텐츠 → 민감한 권한): 앞에서만 쓰므로(ACCESS_FINE/COARSE, 백그라운드 차단) 별도 백그라운드 위치 심사는 해당 없음.
+
+## App Store 개인정보 라벨 (iOS) — 초안
+
+- 위치 → 정밀한 위치: 앱 기능, 사용자와 연결 안 됨, 추적 안 함
+- 사용 데이터 → 제품 상호작용: 분석, 사용자와 연결 안 됨
+- 식별자 → 사용자 ID(익명): 앱 기능(보안), 사용자와 연결 안 됨
+- 추적: 안 함
 
 ## 심사 메모 (리뷰어에게)
 
 ```
 No login required. Tap "감정 맞춤 처방 받기", answer 3 questions, and a lunch "prescription"
-with a reason is shown. The share button creates an image card. No location permission is used;
-the map buttons open Kakao Map / Naver Map search in the browser or app.
+with a reason is shown, with nearby restaurants (Kakao Local API) under it.
+Location is optional and foreground-only: tap the location pill at the top → "내 위치 근처로 찾기"
+→ consent screen → OS permission. Denying it falls back to a station list. Coordinates are not stored.
+An optional, anonymous "lunch trend" consent is asked once on first launch and can be changed in Settings.
+The share button creates an image card. No ads, no in-app purchases.
 ```

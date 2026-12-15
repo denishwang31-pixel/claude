@@ -14,14 +14,34 @@ Expo SDK 54 · React Native 0.81 · 자바스크립트. 안드로이드·iOS·�
 | 감정 3문항 처방 / 아무거나 1초 처방 | ✕ | `src/screens/Survey.js`, `src/engine.js` |
 | 메추리알 굴리기 연출 + 진동 | ✕ | `src/screens/Roll.js`, `src/components/Egg.js` |
 | 처방전(사유·디저트 페어링·주의) + 지도 연결(카카오맵·네이버) | ✕ | `src/screens/Result.js`, `src/components/Slip.js` |
+| **처방전 안 근처 가게 목록** (카카오 로컬 키워드 검색, 밥집/카페, 상세·예약 확인·전화) | **○ 서버 함수** | `src/components/Nearby.js`, `functions/` |
+| **내 위치로 찾기** (동의 화면 + 앞에서만 권한, 거절하면 역 목록) | ○ 서버 함수 | `src/location.js`, `LocationSheet` |
+| **익명 점심 트렌드 기록** (참여 동의한 사람만) | ○ Firestore | `src/cloud.js` `logLunch`, `engine.js` `trendEntry` |
 | 날씨·월급날·요일 반영 (비 오면 국물 ↑, 월급날 든든 ↑, 최근 메뉴 ↓) | ✕ | `src/engine.js` `scoreMenu` |
 | 처방전 **이미지 카드** 공유 / 글 공유 / 문구 복사 | ✕ | `src/sheets.js` `ShareSheet` |
 | 주간 리포트 | ✕ | `WeekSheet` |
 | 팀 투표 · 이유 제보 · 이유 성적표 | **○ Firebase** | `src/team.js`, `firestore.rules` |
-| 다크 모드, 내 데이터 지우기, 개인정보 처리방침 | ✕ | `src/ui.js`, `SettingsSheet`, `src/legal.js` |
+| 다크 모드, 내 데이터 지우기, 처리방침 · 위치기반서비스 이용약관 | ✕ | `src/ui.js`, `SettingsSheet`, `src/legal.js` |
 
-**서버 없이도 출시할 수 있다.** `src/firebaseConfig.js` 가 `null` 이면 팀 관련 버튼·안내(팀 투표, 이유 성적표, 제보된 이유, 닉네임)가 화면에서 아예 사라지고 나머지는 다 돈다. ("곧 열림" 같은 표시는 심사 2.1 미완성 기능으로 지적될 수 있어서 숨긴다)
-첫 출시는 이 상태로 내고, 반응을 보고 팀 기능을 켜는 것을 권한다.
+**기능 스위치는 `src/features.js`** 한 곳이다. 첫 출시: `nearby` · `gps` · `trends` 켬, `team` 끔.
+`src/firebaseConfig.js` 가 `null` 이면 서버가 필요한 기능(근처 가게·내 위치·트렌드·팀)이 화면에서 아예 사라지고 나머지는 다 돈다.
+("곧 열림" 같은 표시는 심사 2.1 미완성 기능으로 지적될 수 있어서 숨긴다)
+
+### 서버 구조
+
+```
+앱 ──(익명 로그인 토큰 + 메뉴 검색어 + 100m로 줄인 좌표 또는 역 이름)──▶ Firebase 함수 nearby (서울)
+                                                                       │  카카오 REST 키는 여기만 있다
+                                                                       ▼
+                                                    카카오 로컬 키워드 검색 (실시간, 캐싱·저장 안 함)
+앱 ──(동의한 사람만, 익명 기록)──▶ Firestore lunchLogs  (쓰기만 가능, 읽기·수정 불가, 3년 뒤 자동 삭제)
+함수 ──(내 위치를 쓴 검색만, 좌표 없이 일시·목적)──▶ Firestore lbsLedger (위치정보법 제16조 이용 사실 기록, 200일)
+```
+
+- 남용 막기: 익명 로그인 필수, 사용자당 분당 20회, 함수 인스턴스 최대 5개.
+- 트렌드 기록의 지역은 **역 이름 / 약 5km 구역(geohash 5자리) / 'etc'** 중 하나. 정확한 좌표·시각·기기 ID 는 넣지 않는다. 규칙(`firestore.rules`)이 칸·값을 강제한다.
+- 통계는 나중에 콘솔이나 BigQuery 내보내기로 `요일 × 날씨 × 지역 × 메뉴` 를 세면 된다. 앱에는 읽기 권한이 없다.
+- 배포: GitHub Actions **점메추리알 서버 배포** (보안 규칙 + 함수). 순서는 [RELEASE.md](RELEASE.md).
 
 메뉴·이유 문구를 고치려면 `src/data.js` 만 보면 된다. (팀원 의견 "고객들은 추천 메뉴보다 이유를 더 좋아함" → 이유가 메뉴마다 상황별 5종)
 
@@ -34,7 +54,9 @@ cd jeommechu
 npm install
 npm start          # QR 이 뜨면 휴대폰의 Expo Go 로 찍는다
 npm run web        # 브라우저로 보기
-npm test           # 로직 검사 (19건)
+npm test           # 로직 검사 (28건)
+npm run test:functions  # 서버 함수 검사
+npm run test:rules      # 보안 규칙 검사 (Java 필요)
 ```
 
 ⚠️ `react-native-view-shot`(이미지 카드)은 Expo Go 에서도 된다. 안 되면 "글로 보내기"가 대신한다.
@@ -84,6 +106,8 @@ iOS 는 심사가 "기능이 너무 단순하다(4.2)"로 반려하는 경우가
 
 ## 4. 팀 기능 켜기 (Firebase)
 
+이번 출시에서는 꺼져 있다. 켜려면 아래 체크리스트를 마친 뒤 `src/features.js` 의 `team: true` 와 `firestore.rules` 의 `teamOpen()` 을 `true` 로 바꿔 새 빌드로 심사받는다.
+
 ### ⚠️ 켜기 전에 먼저 할 일 (안 하면 심사·정책에서 걸린다)
 
 팀 기능을 켜면 다른 사람이 쓴 글(제보한 이유)이 화면에 뜬다 = **사용자 생성 콘텐츠(UGC)**.
@@ -96,44 +120,42 @@ iOS 는 심사가 "기능이 너무 단순하다(4.2)"로 반려하는 경우가
       콘텐츠 등급 설문의 "사용자 간 상호작용"을 **예**로. 스토어 설명에 팀 기능 단락 추가.
 - [ ] 위 세 가지가 끝난 **새 빌드**로 심사를 받은 뒤에 Firebase 설정을 넣는다. (설정만 OTA 로 켜면 심사받지 않은 기능이 나가는 셈이 된다)
 
-1. https://console.firebase.google.com → **새 프로젝트** (예: `jeommechu`)
-   ⚠️ 테니스매치 프로젝트를 같이 쓰지 말 것. 보안 규칙이 프로젝트당 하나라 테니스 규칙이 덮인다.
-2. Build → **Authentication** → 시작하기 → **익명(Anonymous)** 사용 설정.
-3. Build → **Firestore Database** → 만들기 → 위치 `asia-northeast3 (서울)` → 프로덕션 모드.
-4. Firestore → **규칙** 탭 → `firestore.rules` 내용을 통째로 붙여 넣고 게시.
-5. 프로젝트 설정 → 내 앱 → **웹 앱 추가(</>)** → 나오는 `firebaseConfig = { … }` 를
-   `src/firebaseConfig.js` 의 `null` 자리에 붙여 넣는다. (이 값은 비밀이 아니다)
-6. 위 체크리스트를 마친 빌드에 넣어 내보낸다. (기술적으로는 OTA 로도 켜지지만, 위 이유로 권하지 않는다)
+Firebase 프로젝트·익명 로그인·Firestore 만들기는 RELEASE.md 2번에서 이미 한다(테니스 프로젝트와 따로). 규칙은 서버 배포 workflow 가 올린다.
 
 데이터 구조: `teams/{팀코드}` / `teams/{팀코드}/people/{익명uid}` — 사람당 문서 하나라 동시에 눌러도 서로 덮지 않는다.
 규칙이 막는 것: 남의 문서 쓰기, 팀 목록 훑기, 정해진 칸 밖의 값, 80자 넘는 이유.
 
 ---
 
-## 5. 업체 정보(맛집) 자동 업데이트에 대해
+## 5. 업체 정보(맛집) 업데이트
 
-이 앱은 가게 목록을 **직접 들고 있지 않는다**. 메뉴가 정해지면 `카카오맵/네이버 지도에서 "광화문역 순대국"` 검색을 여는 방식이라,
-폐업·이전·영업시간은 지도 앱이 항상 최신으로 보여 준다 → 관리할 데이터가 0.
-나중에 "광고 업체 노출"을 붙일 때 가게 데이터가 필요해지면 카카오 로컬 API(서버에서 호출)로 붙이는 게 다음 단계다.
+이 앱은 가게 목록을 **저장하지 않는다**. 처방전을 열 때마다 서버 함수가 카카오 로컬 API 를 실시간으로 불러 보여 주고 버린다
+(카카오 답변: 실시간 호출만 허용, 결과 캐싱·저장 금지). 그래서 폐업·이전·전화번호는 항상 카카오 최신 정보이고 관리할 데이터가 0이다.
+예약은 카카오맵 장소 페이지로 넘긴다. 다른 예약 서비스 연동이 왜 안 되는지는 RELEASE.md 「예약 연결: 조사 결과」.
 
 ---
 
 ## 6. 검증한 것 / 안 한 것
 
-- ✅ 로직 검사 19건 (`npm test`)
-- ✅ 안드로이드·iOS 번들 생성 (`expo export`), 웹 빌드로 전체 흐름 클릭 테스트(라이트·다크, 오류 0, 새로고침 후 기록 유지)
-- ⬜ 실제 휴대폰 설치 — 첫 preview 빌드 후 확인 필요 (특히 이미지 카드 공유, 진동, 폰트)
-- ⬜ 팀 기능 — Firebase 프로젝트를 만든 뒤 두 대로 확인 필요
+- ✅ 로직 검사 28건 (`npm test`), 서버 함수 6건 (`npm run test:functions`, 카카오 응답은 흉내), 보안 규칙 8건 (`npm run test:rules`, Firestore 에뮬레이터)
+- ✅ 안드로이드 번들 생성, 웹 빌드로 동의 화면·내 위치·트렌드 동의·설정 흐름 클릭 테스트 (좌표가 저장소에 남지 않는 것 확인)
+- ⬜ 실제 카카오 키·Firebase 프로젝트로 호출 — 2~4번 끝난 뒤 확인 필요
+- ⬜ 실제 휴대폰 설치 — 위치 권한 창, GPS 꺼짐, 이미지 카드 공유, 진동, 폰트 (RELEASE.md 6번 목록)
 
 ## 7. 폴더
 
 ```
-App.js              화면 전환·상태·팀 동기화
+App.js              화면 전환·상태·위치·트렌드 기록
 src/data.js         메뉴 13종, 이유, 질문, 문구  ← 운영 중 가장 자주 고칠 곳
 src/engine.js       고르기·점수·이유·리포트 (순수 함수, 테스트 대상)
-src/team.js         Firebase (익명 로그인, 팀 문서)
+src/features.js     기능 스위치 (nearby · gps · trends · team)
+src/cloud.js        Firebase (익명 로그인, nearby 호출, 트렌드 기록)
+src/location.js     위치 권한·현재 위치 (메모리에만)
+src/team.js         팀 문서 (이번 출시에서 꺼짐)
+functions/          서버 함수 nearby (카카오 로컬 호출)
 src/screens/        Home · Survey · Roll · Result
 src/sheets.js       근무지·공유·팀·주간·성적표·설정
-scripts/            test-logic · make-assets(아이콘) · build-legal(처리방침)
-firestore.rules     팀 데이터 보안 규칙
+scripts/            test-logic · test-rules · make-assets(아이콘) · build-legal(처리방침·위치약관) · release-check
+firestore.rules     보안 규칙 (트렌드 기록 · 위치 이용 기록 · 팀)
+legal/              처리방침 · 위치약관 웹 페이지 (npm run legal 로 생성)
 ```

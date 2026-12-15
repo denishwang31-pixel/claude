@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, Text, TextInput, View } from 'react-native';
 import Slip from '../components/Slip.js';
 import { Btn, Chip, Fine, Mono, useTheme } from '../ui.js';
-import { mapLinks } from '../engine.js';
+import { mapLinks, nearbyQuery } from '../engine.js';
+import { LOC_COORDS } from '../data.js';
+import Nearby from '../components/Nearby.js';
 
 /* 사유를 한 글자씩 찍는다. 처방전의 주인공은 메뉴가 아니라 이유다. */
 function useTyped(text) {
@@ -16,13 +18,23 @@ function useTyped(text) {
 }
 
 export default function Result({
-  r, loc, team, teamOn, crowd, canPost,
+  r, loc, team, teamOn, crowd, canPost, nearbyOn, here,
   onNod, onNope, onReroll, onShare, onPost, onUseReason, onReport, onToggleReasonNod, onDeleteReason,
 }) {
   const t = useTheme();
   const typed = useTyped(r.reason);
-  const links = mapLinks(loc, r.menu.kw);
-  const cafe = mapLinks(loc, '카페');
+  // here: { gps, coords, locating, note } — App.js 가 메모리에만 들고 있는 현재 위치 상태
+  const gps = !!(here && here.gps && here.coords);
+  const where = gps ? '' : loc; // 내 위치일 때는 지도 앱이 현재 위치 주변을 찾는다
+  const links = mapLinks(where, r.menu.kw);
+  const cafe = mapLinks(where, '카페');
+  const [tab, setTab] = useState('food');
+  useEffect(() => { setTab('food'); }, [r.menu.id]);
+  const query = nearbyOn ? nearbyQuery({
+    loc, coords: gps ? here.coords : null, stations: LOC_COORDS,
+    kw: tab === 'cafe' ? '카페' : r.menu.kw, cat: tab === 'cafe' ? 'CE7' : 'FD6',
+  }) : null;
+  const placeName = here && here.gps ? '내 위치' : loc;
   const [draft, setDraft] = useState('');
   const scroll = useRef(null);
   useEffect(() => { scroll.current && scroll.current.scrollTo({ y: 0, animated: false }); }, [r.menu.id]);
@@ -34,7 +46,10 @@ export default function Result({
       <Slip f={r.f} menu={r.menu} reason={typed} reasonLabel={r.label} nodded={r.nodded} />
 
       <View style={{ gap: 8 }}>
-        <Mono>{`${loc} 근처 ${r.menu.kw} 찾기`}</Mono>
+        {nearbyOn ? (
+          <Nearby query={query} tab={tab} onTab={setTab} locating={!!(here && here.locating)} locNote={here && here.note}
+            title={`${placeName} 근처 ${tab === 'cafe' ? '카페' : r.menu.kw}`} />
+        ) : <Mono>{`${loc} 근처 ${r.menu.kw} 찾기`}</Mono>}
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Btn size="md" style={{ flex: 1 }} title="카카오맵에서 보기" onPress={() => open(links.kakao)} />
           <Btn size="md" style={{ flex: 1 }} title="네이버 지도에서 보기" onPress={() => open(links.naver)} />
@@ -45,7 +60,7 @@ export default function Result({
             <Text style={{ fontWeight: '700', fontSize: 13, color: t.ink }}>{`식후 페어링: ${r.f.dessert}`}</Text>
             <Fine>{r.f.dessertWhy}</Fine>
           </View>
-          <Btn size="sm" title="카페 찾기" onPress={() => open(cafe.kakao)} />
+          <Btn size="sm" title="카페 찾기" onPress={() => (nearbyOn ? setTab('cafe') : open(cafe.kakao))} />
         </View>
       </View>
 

@@ -9,7 +9,7 @@ import Slip from './components/Slip.js';
 import { Btn, Chip, Display, Fine, Mono, Row, Sheet, useTheme } from './ui.js';
 import { LOCS, MENU, PAYDAY_OPTIONS } from './data.js';
 import { propReason } from './engine.js';
-import { PRIVACY_TEXT, PRIVACY_URL } from './legal.js';
+import { LOCATION_SUMMARY, LOCATION_TERMS, LOCATION_TERMS_URL, PRIVACY_TEXT, PRIVACY_URL, TREND_SUMMARY } from './legal.js';
 
 function Input(props) {
   const t = useTheme();
@@ -17,20 +17,61 @@ function Input(props) {
     style={[{ minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: t.line, backgroundColor: t.paper, color: t.ink, paddingHorizontal: 12, fontSize: 15 }, props.style]} />;
 }
 
-/* ---------- 근무지 ---------- */
-export function LocationSheet({ visible, loc, onPick, onClose }) {
+/* ---------- 근무지 ----------
+   gps: 위치 동의 → 휴대폰 권한 요청 → 허용되면 "내 위치" 모드. 거절하면 목록 그대로.
+   ⚠️ 동의 화면을 먼저 보여 주고 나서 OS 권한을 묻는다(위치정보법: 약관 명시 + 동의). */
+export function LocationSheet({ visible, loc, gpsOn, gpsAvailable, onPick, onGps, onClose }) {
+  const t = useTheme();
   const [v, setV] = useState('');
+  const [ask, setAsk] = useState(false);
+  const [full, setFull] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (visible) { setAsk(false); setFull(false); setBusy(false); } }, [visible]);
+  if (ask) {
+    return (
+      <Sheet visible={visible} title="내 위치로 근처 가게 찾기" onClose={onClose}>
+        <Text style={{ fontSize: 13, lineHeight: 20, color: t.ink }}>{LOCATION_SUMMARY}</Text>
+        <Btn size="sm" title={full ? '위치기반서비스 이용약관 접기' : '위치기반서비스 이용약관 전문 보기'} onPress={() => setFull(!full)} />
+        {full ? <Text style={{ fontSize: 12, lineHeight: 19, color: t.ink2 }}>{LOCATION_TERMS}</Text> : null}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Btn size="md" style={{ flex: 1 }} title="취소" onPress={() => setAsk(false)} />
+          <Btn size="md" kind="yolk" style={{ flex: 1 }} title={busy ? '확인 중…' : '동의하고 켜기'} disabled={busy}
+            onPress={async () => { setBusy(true); await onGps(); setBusy(false); }} />
+        </View>
+        <Fine>동의하지 않아도 지역 목록으로 똑같이 쓸 수 있어요. 다음 화면에서 휴대폰이 위치 권한을 한 번 더 묻습니다.</Fine>
+      </Sheet>
+    );
+  }
   return (
     <Sheet visible={visible} title="어디서 일하세요?" onClose={onClose}>
+      {gpsAvailable ? (
+        <Btn size="md" kind={gpsOn ? 'yolk' : 'line'} title={gpsOn ? '📍 내 위치 근처 (켜짐)' : '📍 내 위치 근처로 찾기'}
+          onPress={() => (gpsOn ? onClose() : setAsk(true))} />
+      ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {LOCS.map((l) => <Chip key={l} label={l} on={l === loc} onPress={() => onPick(l)} style={{ minHeight: 42 }} />)}
+        {LOCS.map((l) => <Chip key={l} label={l} on={!gpsOn && l === loc} onPress={() => onPick(l)} style={{ minHeight: 42 }} />)}
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Input style={{ flex: 1 }} value={v} onChangeText={setV} maxLength={20} placeholder="다른 역·동네 직접 입력 (예: 문정역)" accessibilityLabel="다른 역이나 동네 직접 입력"
           onSubmitEditing={() => { if (v.trim()) { onPick(v.trim()); setV(''); } }} returnKeyType="done" />
         <Btn size="md" kind="yolk" title="적용" onPress={() => { if (v.trim()) { onPick(v.trim()); setV(''); } }} />
       </View>
-      <Fine>지도 검색어에 쓰입니다. 위치 권한은 쓰지 않아요.</Fine>
+      <Fine>{gpsAvailable ? '역을 고르면 그 역 근처로 찾아요. 내 위치는 켰을 때만, 찾을 때만 씁니다.' : '지도 검색어에 쓰입니다. 위치 권한은 쓰지 않아요.'}</Fine>
+    </Sheet>
+  );
+}
+
+/* ---------- 트렌드 통계 참여 (처음 한 번 묻고, 설정에서 바꾼다) ---------- */
+export function TrendSheet({ visible, onAnswer }) {
+  const t = useTheme();
+  return (
+    <Sheet visible={visible} title="점심 트렌드 만들기에 참여할래요?" onClose={() => onAnswer(false)}>
+      <Text style={{ fontSize: 13, lineHeight: 20, color: t.ink }}>{TREND_SUMMARY}</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn size="md" style={{ flex: 1 }} title="참여 안 함" onPress={() => onAnswer(false)} />
+        <Btn size="md" kind="yolk" style={{ flex: 1 }} title="익명으로 참여" onPress={() => onAnswer(true)} />
+      </View>
+      <Fine>설정에서 언제든 바꿀 수 있어요.</Fine>
     </Sheet>
   );
 }
@@ -176,12 +217,13 @@ export function ScoreSheet({ visible, rows, team, available, onClose }) {
 }
 
 /* ---------- 설정 ---------- */
-export function SettingsSheet({ visible, prefs, teamOn, onClose, onPayday, onHaptics, onName, onDeleteAll }) {
+export function SettingsSheet({ visible, prefs, teamOn, gpsAvailable, trendsAvailable, onClose, onPayday, onHaptics, onName, onGpsOff, onTrend, onDeleteAll }) {
   const t = useTheme();
   const [confirm, setConfirm] = useState(false);
   const [showPolicy, setShowPolicy] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
   const [nick, setNick] = useState(prefs.name || '');
-  useEffect(() => { if (visible) { setConfirm(false); setShowPolicy(false); setNick(prefs.name || ''); } }, [visible]);
+  useEffect(() => { if (visible) { setConfirm(false); setShowPolicy(false); setShowTerms(false); setNick(prefs.name || ''); } }, [visible]);
   const version = (Constants.expoConfig && Constants.expoConfig.version) || '';
   return (
     <Sheet visible={visible} title="설정" onClose={onClose}>
@@ -202,14 +244,37 @@ export function SettingsSheet({ visible, prefs, teamOn, onClose, onPayday, onHap
         <Text style={{ color: t.ink, fontSize: 14 }}>진동</Text>
         <Switch value={!!prefs.haptics} onValueChange={onHaptics} trackColor={{ true: t.yolk, false: t.line }} thumbColor={t.paper} />
       </View>
+      {gpsAvailable ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={{ color: t.ink, fontSize: 14 }}>내 위치로 근처 찾기</Text>
+            <Fine>{prefs.locMode === 'gps' ? '켜짐 · 끄면 위치 동의도 철회됩니다' : '켜려면 상단의 근무지를 눌러 주세요'}</Fine>
+          </View>
+          <Switch value={prefs.locMode === 'gps'} disabled={prefs.locMode !== 'gps'} onValueChange={(on) => { if (!on) onGpsOff(); }}
+            trackColor={{ true: t.yolk, false: t.line }} thumbColor={t.paper} accessibilityLabel="내 위치로 근처 찾기" />
+        </View>
+      ) : null}
+      {trendsAvailable ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={{ color: t.ink, fontSize: 14 }}>점심 트렌드 통계 참여 (익명)</Text>
+            <Fine>요일·날씨·지역별 점심 통계에 익명 기록을 보냅니다</Fine>
+          </View>
+          <Switch value={prefs.trend === true} onValueChange={onTrend}
+            trackColor={{ true: t.yolk, false: t.line }} thumbColor={t.paper} accessibilityLabel="점심 트렌드 통계 참여" />
+        </View>
+      ) : null}
       <View style={{ height: 1, backgroundColor: t.line }} />
       {/* 앱 안 글을 먼저 보여 준다 — 인터넷이 없거나 웹 주소가 죽어도 방침은 늘 읽힌다(심사관이 자주 확인). */}
       <Btn size="md" title={showPolicy ? '개인정보 처리방침 접기' : '개인정보 처리방침'} onPress={() => setShowPolicy(!showPolicy)} />
       {showPolicy ? <Text style={{ fontSize: 12, lineHeight: 19, color: t.ink2 }}>{PRIVACY_TEXT}</Text> : null}
       {showPolicy && PRIVACY_URL ? <Btn size="sm" title="웹에서 보기" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} /> : null}
+      {gpsAvailable ? <Btn size="md" title={showTerms ? '위치기반서비스 이용약관 접기' : '위치기반서비스 이용약관'} onPress={() => setShowTerms(!showTerms)} /> : null}
+      {showTerms ? <Text style={{ fontSize: 12, lineHeight: 19, color: t.ink2 }}>{LOCATION_TERMS}</Text> : null}
+      {showTerms && LOCATION_TERMS_URL ? <Btn size="sm" title="웹에서 보기" onPress={() => Linking.openURL(LOCATION_TERMS_URL).catch(() => {})} /> : null}
       {confirm ? (
         <View style={{ gap: 8 }}>
-          <Fine>{teamOn ? '이 휴대폰의 기록과 팀에 올린 내 표·제보·익명 계정을 모두 지웁니다. 되돌릴 수 없어요.' : '이 휴대폰에 저장된 처방 기록과 설정을 모두 지웁니다. 되돌릴 수 없어요.'}</Fine>
+          <Fine>{teamOn ? '이 휴대폰의 기록과 팀에 올린 내 표·제보·익명 계정을 모두 지웁니다. 되돌릴 수 없어요.' : '이 휴대폰에 저장된 처방 기록과 설정, 서버의 익명 계정을 지웁니다. 이미 보낸 트렌드 기록은 누구 것인지 알 수 없어 남습니다. 되돌릴 수 없어요.'}</Fine>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Btn size="md" style={{ flex: 1 }} title="취소" onPress={() => setConfirm(false)} />
             <Btn size="md" style={{ flex: 1 }} title="모두 지우기" onPress={onDeleteAll} />

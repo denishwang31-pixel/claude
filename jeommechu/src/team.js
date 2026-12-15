@@ -18,45 +18,25 @@
      길이 규칙 한 줄(request.auth.uid == uid)로 막힌다. 집계는 읽는 쪽이
      한다(src/engine.js). 팀 인원이 수십 명 수준이라 이걸로 충분하다.
    ============================================================ */
-import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { initializeApp, getApps } from 'firebase/app';
-import * as FirebaseAuth from 'firebase/auth';
 import {
-  getFirestore, doc, getDoc, setDoc, deleteDoc, collection, onSnapshot, serverTimestamp,
+  doc, getDoc, setDoc, deleteDoc, collection, onSnapshot, serverTimestamp,
 } from 'firebase/firestore';
-import { firebaseConfig } from './firebaseConfig.js';
+import { cloudAvailable, ensureUser as ensure, firestore, currentAuth, deleteCloudUser } from './cloud.js';
+import { FEATURES } from './features.js';
 
-export const teamAvailable = !!(firebaseConfig && firebaseConfig.projectId);
+// 서버 설정이 있어도 기능 스위치(src/features.js 의 team)가 꺼져 있으면 팀 기능은 없다.
+export const teamAvailable = cloudAvailable && FEATURES.team;
 
-let app = null, auth = null, db = null;
+let db = null;
 function boot() {
   if (!teamAvailable) return false;
-  if (app) return true;
-  app = getApps()[0] || initializeApp(firebaseConfig);
-  db = getFirestore(app);
-  /* ⚠️ React Native 에서 getAuth() 만 쓰면 로그인이 메모리에만 남아 앱을 껐다
-        켜면 새 익명 계정이 생긴다 — 그러면 어제 올린 표·제보와 끊긴다.
-        테니스 앱에서 실제로 겪은 일이다(firebaseConfig.js 머리말). */
-  try {
-    if (Platform.OS !== 'web' && typeof FirebaseAuth.getReactNativePersistence === 'function') {
-      auth = FirebaseAuth.initializeAuth(app, { persistence: FirebaseAuth.getReactNativePersistence(AsyncStorage) });
-    } else {
-      auth = FirebaseAuth.getAuth(app);
-    }
-  } catch (e) {
-    auth = FirebaseAuth.getAuth(app); // 이미 만들어 둔 경우
-  }
-  return true;
+  db = firestore();
+  return !!db;
 }
 
 export async function ensureUser() {
   if (!boot()) throw Object.assign(new Error('팀 기능이 꺼져 있습니다.'), { code: 'off' });
-  if (auth.currentUser) return auth.currentUser.uid;
-  await new Promise((res) => { const un = FirebaseAuth.onAuthStateChanged(auth, () => { un(); res(); }); });
-  if (auth.currentUser) return auth.currentUser.uid;
-  const cred = await FirebaseAuth.signInAnonymously(auth);
-  return cred.user.uid;
+  return ensure();
 }
 
 export async function createTeam(code) {
@@ -104,7 +84,9 @@ export async function leaveTeam(code, uid) {
 
 // 설정 → 내 데이터 지우기. 팀 문서를 지우고 익명 계정도 없앤다.
 export async function deleteAccount(code) {
-  if (!boot() || !auth.currentUser) return;
-  if (code) { try { await deleteDoc(doc(db, 'teams', code, 'people', auth.currentUser.uid)); } catch (e) { /* 이미 없음 */ } }
-  try { await FirebaseAuth.deleteUser(auth.currentUser); } catch (e) { await FirebaseAuth.signOut(auth); }
+  const auth = currentAuth();
+  if (auth && auth.currentUser && code && boot()) {
+    try { await deleteDoc(doc(db, 'teams', code, 'people', auth.currentUser.uid)); } catch (e) { /* 이미 없음 */ }
+  }
+  await deleteCloudUser();
 }

@@ -11,7 +11,9 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-logic.mjs",
     "check:bundle": "expo export --platform android --output-dir dist-check && rm -rf dist-check",
     "legal": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-legal.mjs",
-    "release:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-check.mjs"
+    "release:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-check.mjs",
+    "test:functions": "npm test --prefix functions",
+    "test:rules": "npx --yes firebase-tools@15.27.0 emulators:exec --only firestore --project demo-jeommechu \"node scripts/test-rules.mjs\""
   },
   "dependencies": {
     "@expo-google-fonts/jua": "^0.4.1",
@@ -24,6 +26,7 @@
     "expo-font": "~14.0.12",
     "expo-haptics": "~15.0.8",
     "expo-linking": "~8.0.12",
+    "expo-location": "~19.0.8",
     "expo-sharing": "~14.0.8",
     "expo-splash-screen": "~31.0.13",
     "expo-status-bar": "~3.0.9",
@@ -39,6 +42,7 @@
     "react-native-web": "~0.21.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "babel-preset-expo": "~54.0.12"
   }
 }

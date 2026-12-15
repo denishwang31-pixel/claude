@@ -4,6 +4,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const KEY = 'jmc.v1';
 export const DEFAULTS = {
   loc: '광화문역',
+  locMode: 'station', // 'station' 지역 목록 | 'gps' 내 위치 (위치 동의 + 권한이 있을 때만)
+  locConsent: null,   // 위치기반서비스 약관 동의 { v, at } — 철회하면 null
+  trend: null,        // 트렌드 통계 참여: null 아직 안 물어봄 | true | false
+  // ⚠️ 좌표는 여기에 저장하지 않는다. 화면을 여는 동안 메모리에만 있다.
   payday: 25,
   weather: null,     // { day, v }
   haptics: true,

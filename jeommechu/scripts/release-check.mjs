@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { missingLegal, PRIVACY_URL, CONTACT_EMAIL } from '../src/legal.js';
+import { FEATURES } from '../src/features.js';
 import { firebaseConfig } from '../src/firebaseConfig.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,14 +26,15 @@ const png = (rel) => {
 };
 
 console.log('\n[개인정보 처리방침]');
-const miss = missingLegal();
+const miss = missingLegal({ gps: FEATURES.gps });
 miss.length ? no('빈칸: ' + miss.join(', ') + ' → src/legal.js') : ok('보호책임자·이메일·웹 주소 채워짐');
 if (CONTACT_EMAIL && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(CONTACT_EMAIL)) no('CONTACT_EMAIL 이 이메일 모양이 아님');
 if (PRIVACY_URL && !/^https:\/\//.test(PRIVACY_URL)) no('PRIVACY_URL 은 https:// 로 시작해야 함');
-const before = existsSync(join(root, 'legal/privacy.html')) ? readFileSync(join(root, 'legal/privacy.html'), 'utf8') : '';
+const pages = ['legal/privacy.html', 'legal/location.html'];
+const before = pages.map((f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), 'utf8') : ''));
 execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', join(root, 'scripts/build-legal.mjs')], { stdio: 'ignore' });
-before === readFileSync(join(root, 'legal/privacy.html'), 'utf8') ? ok('legal/privacy.html 이 앱 안 글과 같음')
-  : no('legal/privacy.html 이 옛날 글이었음 — 방금 다시 만들었으니 커밋하고 웹에도 다시 올릴 것');
+pages.every((f, i) => before[i] === readFileSync(join(root, f), 'utf8')) ? ok('처리방침·위치 약관 웹 페이지가 앱 안 글과 같음')
+  : no('legal/*.html 이 옛날 글이었음 — 방금 다시 만들었으니 커밋할 것(GitHub Pages 가 따라 바뀐다)');
 
 console.log('\n[안드로이드 빌드 설정]');
 app.android?.package === 'com.donghyun.jeommechu' ? ok('패키지 ' + app.android.package) : warn('패키지 이름이 바뀌었음: ' + app.android?.package + ' (플레이에 한 번 올리면 못 바꾼다)');
@@ -60,9 +62,16 @@ for (const [rel, w, h, needAlpha, label] of checks) {
   ok(`${label} ${w}×${h}`);
 }
 
-console.log('\n[팀 기능]');
-firebaseConfig ? warn('firebaseConfig 가 채워져 있음 → 팀 기능이 켜진다. README 「켜기 전에 먼저 할 일」(신고·차단, 처리방침, 데이터 보안 답변)을 끝냈는지 확인')
-  : ok('꺼짐 (서버 없는 출시판 — 데이터 보안 답변: "수집 안 함")');
+console.log('\n[출시 범위 · 서버]');
+const needCloud = FEATURES.nearby || FEATURES.trends || FEATURES.team;
+if (needCloud && !firebaseConfig) no('근처 가게·트렌드를 켰는데 src/firebaseConfig.js 가 비어 있음 → 그 기능이 빠진 채로 나간다 (RELEASE.md 「Firebase」)');
+else if (needCloud) ok(`서버 설정 있음 (${firebaseConfig.projectId})`);
+const perms = app.android?.permissions || [];
+if (FEATURES.gps) {
+  perms.includes('ACCESS_FINE_LOCATION') ? ok('위치 권한 선언 (앞에서만, 백그라운드 막음)') : no('gps 를 켰는데 app.json 에 위치 권한이 없음');
+  (app.android?.blockedPermissions || []).includes('android.permission.ACCESS_BACKGROUND_LOCATION') ? ok('백그라운드 위치 차단') : no('ACCESS_BACKGROUND_LOCATION 을 막아야 함 (Play 백그라운드 위치 심사 대상이 된다)');
+} else if (perms.some((p) => /LOCATION/.test(p))) warn('gps 를 껐는데 위치 권한이 남아 있음 — Play 데이터 보안 답변과 어긋난다');
+FEATURES.team ? warn('팀 기능 켜짐 — README 「켜기 전에 먼저 할 일」(신고·차단, 처리방침, 데이터 보안)을 끝냈는지 확인') : ok('팀 기능 꺼짐 (UGC 없음)');
 
 console.log(bad ? `\n✗ ${bad}건을 고쳐야 출시할 수 있습니다.\n` : '\n✓ 출시 점검 통과\n');
 process.exit(bad ? 1 : 0);

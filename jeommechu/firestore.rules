@@ -6,6 +6,9 @@ rules_version = '2';
 //   1. 팀 코드를 아는 사람만 그 팀을 읽는다. 팀 목록을 훑을 수는 없다(list 금지).
 //   2. 각자 자기 문서(teams/{코드}/people/{내 uid})에만 쓴다. 남의 표·제보는 못 고친다.
 //   3. 문서 칸과 크기를 제한한다. 앱이 아닌 곳에서 큰 글을 밀어 넣지 못하게.
+//   4. 트렌드 기록(lunchLogs)은 쓰기만 된다. 누구도(앱도) 읽거나 고치거나 지울 수 없다.
+//      기록에 uid 가 들어가지 못하게 칸을 못박는다 → 누가 보낸 기록인지 서버에도 남지 않는다.
+//   5. 위치 이용 확인자료(lbsLedger)는 서버 함수만 쓴다. 앱은 읽지도 쓰지도 못한다.
 //
 // ⚠️ Firebase 콘솔 → Authentication → 로그인 방법 → "익명"을 켜야 한다.
 //    꺼져 있으면 앱의 팀 기능이 "연결하지 못했어요"만 띄운다.
@@ -14,10 +17,51 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
 
+    // ⚠️ 팀 기능 스위치. 첫 출시판은 팀 기능을 숨겼으므로 서버에서도 쓰기를 닫아 둔다.
+    //    켤 때: 이 줄을 true 로 + src/features.js 의 team 을 true 로 (README 「팀 기능 켜기 전에」 먼저).
+    function teamOpen() { return false; }
+
+    // ---------- 점심 트렌드 기록 (익명) ----------
+    // 한 번에 한 건씩, 정해진 칸만. uid·이름·좌표 칸은 아예 받지 않는다.
+    match /lunchLogs/{id} {
+      allow read, update, delete: if false;
+      allow create: if signedIn() && validLog(request.resource.data);
+    }
+
+    function validLog(d) {
+      return d.keys().hasOnly(['v', 'day', 'dow', 'wx', 'pay', 'fri', 'area', 'mode', 'mental', 'stomach', 'companion', 'menu', 'act', 'at', 'exp'])
+        && d.keys().hasAll(['v', 'day', 'dow', 'area', 'mode', 'menu', 'act', 'at', 'exp'])
+        && d.v == 1
+        && d.day is string && d.day.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$')
+        && d.dow is int && d.dow >= 0 && d.dow <= 6
+        && (!('wx' in d) || d.wx == null || d.wx in ['sun', 'rain', 'snow', 'heat', 'cold'])
+        && (!('pay' in d) || d.pay is bool)
+        && (!('fri' in d) || d.fri is bool)
+        // 지역: 목록의 역 이름 / 약 5km 격자(geohash 5자리) / 그 밖. 직접 입력한 글은 'etc' 로만 온다.
+        && d.area is string && d.area.size() <= 16
+        && (d.area == 'etc' || d.area.matches('^gh:[0-9bcdefghjkmnpqrstuvwxyz]{5}$') || d.area.matches('^[가-힣0-9]{1,12}역$'))
+        && d.mode in ['survey', 'quick']
+        && (!('mental' in d) || d.mental in ['boss', 'client', 'empty', 'peace', 'random'])
+        && (!('stomach' in d) || d.stomach in ['heavy', 'clean', 'soup', 'quick', 'random'])
+        && (!('companion' in d) || d.companion in ['solo', 'buddies', 'team', 'random'])
+        && d.menu is string && d.menu.matches('^[a-z]{2,20}$')
+        && d.act in ['nod', 'nope', 'reroll']
+        && d.at == request.time
+        // exp: 자동 삭제 시각(약 3년 뒤). Firestore TTL 정책이 이 칸을 보고 지운다(RELEASE.md).
+        && d.exp is timestamp
+        && d.exp > request.time + duration.value(1000, 'd')
+        && d.exp < request.time + duration.value(1200, 'd');
+    }
+
+    // ---------- 위치 이용 확인자료: 서버(관리자 SDK)만 ----------
+    match /lbsLedger/{id} {
+      allow read, write: if false;
+    }
+
     match /teams/{code} {
       allow get: if signedIn();
       allow list: if false;
-      allow create: if signedIn()
+      allow create: if teamOpen() && signedIn()
         && code.matches('^[2-9A-HJKMNP-Z]{6}$')
         && request.resource.data.keys().hasOnly(['createdAt', 'by'])
         && request.resource.data.by == request.auth.uid;
@@ -26,7 +70,7 @@ service cloud.firestore {
       match /people/{uid} {
         allow read: if signedIn();
         allow delete: if signedIn() && request.auth.uid == uid;
-        allow create, update: if signedIn()
+        allow create, update: if teamOpen() && signedIn()
           && request.auth.uid == uid
           && exists(/databases/$(database)/documents/teams/$(code))
           && validPerson(request.resource.data);

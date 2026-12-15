@@ -5,8 +5,9 @@
    시트: 근무지 · 단톡방에 쏘기 · 팀 투표 · 주간 리포트 · 이유 성적표 · 설정
 
    기록이 어디에 남는가
-     이 휴대폰(AsyncStorage)  근무지, 월급날, 날씨, 끄덕 기록, 주간 리포트 — src/store.js
-     팀 서버(Firestore)        안건, 투표, 제보, 이유 판정 — src/team.js
+     이 휴대폰(AsyncStorage)  근무지, 월급날, 날씨, 끄덕 기록, 주간 리포트, 동의 상태 — src/store.js
+     메모리에만               현재 위치 좌표, 근처 가게 목록(카카오 조건: 저장 금지)
+     서버(Firebase)           근처 가게 중계(functions/), 익명 트렌드 기록(동의 시), 팀(꺼짐) — src/cloud.js
    ============================================================ */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, BackHandler, Linking, Pressable, Share, Text, View, useColorScheme } from 'react-native';
@@ -19,15 +20,17 @@ import Home from './src/screens/Home.js';
 import Survey from './src/screens/Survey.js';
 import Roll from './src/screens/Roll.js';
 import Result from './src/screens/Result.js';
-import { LocationSheet, ScoreSheet, SettingsSheet, ShareSheet, TeamSheet, WeekSheet } from './src/sheets.js';
+import { LocationSheet, ScoreSheet, SettingsSheet, ShareSheet, TeamSheet, TrendSheet, WeekSheet } from './src/sheets.js';
 import { DARK, LIGHT, ThemeCtx, buzz, setHaptics } from './src/ui.js';
 import { DEFAULTS, clearPrefs, loadPrefs, savePrefs } from './src/store.js';
-import { PAYDAY_OPTIONS } from './src/data.js';
+import { LOC_COORDS, PAYDAY_OPTIONS } from './src/data.js';
 import {
   cleanTeamCode, crowdReasons, ctxFrom, dayKey, makeTeamCode, normalizeMine, pick, proposals,
-  reasonKind, reasonText, scoreRows, shareText, slipFields, weekLog, weekReport,
+  reasonKind, reasonText, scoreRows, shareText, slipFields, trendArea, trendEntry, weekLog, weekReport,
 } from './src/engine.js';
 import * as Team from './src/team.js';
+import * as Cloud from './src/cloud.js';
+import { askPermission, currentCoords } from './src/location.js';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -81,6 +84,51 @@ function Main({ initialPrefs }) {
   /* ---------- 오늘 상황 ---------- */
   const now = new Date();
   const cx = ctxFrom({ weather: prefs.weather, payday: prefs.payday, now });
+
+  /* ---------- 내 위치 (메모리에만) ----------
+     처방전을 열 때 "내 위치" 모드면 좌표를 한 번 얻는다. 5분 안이면 다시 묻지 않는다.
+     ⚠️ 좌표는 prefs 에 넣지 않는다 — 저장하지 않기로 약속했다(처리방침·위치 약관). */
+  const gpsOn = Cloud.gpsAvailable && prefs.locMode === 'gps';
+  const [here, setHere] = useState({ coords: null, at: 0, locating: false, note: '' });
+  useEffect(() => {
+    if (screen !== 'result' || !gpsOn) return undefined;
+    if (here.coords && Date.now() - here.at < 5 * 60 * 1000) return undefined;
+    let alive = true;
+    setHere((h) => ({ ...h, locating: true, note: '' }));
+    currentCoords().then((r) => {
+      if (!alive) return;
+      if (r.coords) { setHere({ coords: r.coords, at: Date.now(), locating: false, note: '' }); return; }
+      if (r.error === 'denied') {
+        // 휴대폰 설정에서 권한을 뺐다 → 동의도 끄고 지역 목록으로.
+        setPrefs((p) => ({ ...p, locMode: 'station', locConsent: null }));
+        setHere({ coords: null, at: 0, locating: false, note: '' });
+        toast('위치 권한이 꺼져 있어 지역 목록으로 찾아요.');
+        return;
+      }
+      setHere({ coords: null, at: 0, locating: false, note: r.error === 'off' ? `휴대폰 위치 서비스가 꺼져 있어 ${prefs.loc} 근처로 찾아요.` : `위치를 못 찾아 ${prefs.loc} 근처로 찾아요.` });
+    });
+    return () => { alive = false; };
+  }, [screen, gpsOn, res && res.menu.id]);
+  const hereView = { gps: gpsOn && !!here.coords, coords: gpsOn ? here.coords : null, locating: gpsOn && here.locating, note: gpsOn ? here.note : '' };
+
+  const turnGpsOn = async () => {
+    const ok = await askPermission();
+    if (!ok) { toast('위치 권한이 없어 지역 목록으로 찾아요. 휴대폰 설정에서 바꿀 수 있어요.'); setSheet(null); return; }
+    setPrefs((p) => ({ ...p, locMode: 'gps', locConsent: { v: 1, at: Date.now() } }));
+    setSheet(null); toast('이제 내 위치 근처로 찾아요.');
+  };
+  const turnGpsOff = () => {
+    setPrefs((p) => ({ ...p, locMode: 'station', locConsent: null }));
+    setHere({ coords: null, at: 0, locating: false, note: '' });
+    toast(`위치 사용을 껐어요. ${prefs.loc} 근처로 찾아요.`);
+  };
+
+  /* ---------- 트렌드 기록 (동의했을 때만, 익명) ---------- */
+  const logTrend = (act) => {
+    if (!Cloud.trendsAvailable || prefs.trend !== true || !res) return;
+    const area = trendArea({ loc: prefs.loc, coords: hereView.gps ? here.coords : null, stations: LOC_COORDS });
+    Cloud.logLunch(trendEntry({ ans: ansRef.current, cx, menu: res.menu, act, area, now: new Date() }));
+  };
 
   /* ---------- 팀 ---------- */
   const [team, setTeam] = useState({ code: prefs.team, uid: null, people: {}, status: prefs.team ? 'loading' : 'idle', busy: false });
@@ -185,6 +233,7 @@ function Main({ initialPrefs }) {
   const nod = () => {
     buzz('success');
     judge('nod');
+    logTrend('nod');
     setRes((r) => ({ ...r, nodded: true }));
     setPrefs((p) => ({
       ...p, nods: (p.nods || 0) + 1,
@@ -196,6 +245,7 @@ function Main({ initialPrefs }) {
   const nope = () => {
     if (res.custom) { setRes((r) => ({ ...r, custom: null })); return; }
     judge('nope');
+    logTrend('nope');
     if (!res.alt && ans.mental !== 'random') { setRes((r) => ({ ...r, alt: true })); toast('이유를 다시 써왔습니다.'); }
     else roll();
   };
@@ -251,6 +301,7 @@ function Main({ initialPrefs }) {
   const deleteAll = async () => {
     try { await Team.deleteAccount(team.code); } catch (e) { /* 팀 기능 꺼짐 */ }
     await clearPrefs();
+    setHere({ coords: null, at: 0, locating: false, note: '' });
     setPrefs({ ...DEFAULTS }); setTeam({ code: null, uid: null, people: {}, status: 'idle', busy: false });
     setSheet(null); setScreen('home'); toast('모두 지웠습니다.');
   };
@@ -269,7 +320,7 @@ function Main({ initialPrefs }) {
         <Pressable onPress={() => setSheet('loc')} accessibilityRole="button" accessibilityLabel="근무 지역 바꾸기"
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: t.line, backgroundColor: t.paper, flexShrink: 1 }}>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.red }} />
-          <Text numberOfLines={1} style={{ fontWeight: '700', fontSize: 13, color: t.ink }}>{`${prefs.loc} 근처`}</Text>
+          <Text numberOfLines={1} style={{ fontWeight: '700', fontSize: 13, color: t.ink }}>{gpsOn ? '📍 내 위치 근처' : `${prefs.loc} 근처`}</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
         {screen !== 'home' ? <IconBtn label="홈으로" glyph="⌂" onPress={() => setScreen('home')} /> : null}
@@ -287,15 +338,24 @@ function Main({ initialPrefs }) {
         {screen === 'roll' && <Roll key={rollKey} loc={prefs.loc} onDone={finishRoll} />}
         {screen === 'result' && view && (
           <Result r={view} loc={prefs.loc} team={team} teamOn={teamOn} crowd={crowd} canPost={teamOn && !!team.code}
-            onNod={nod} onNope={nope} onReroll={roll} onShare={() => setSheet('share')} onPost={post}
+            nearbyOn={Cloud.nearbyAvailable} here={hereView}
+            onNod={nod} onNope={nope} onReroll={() => { logTrend('reroll'); roll(); }} onShare={() => setSheet('share')} onPost={post}
             onUseReason={(text) => setRes((r) => ({ ...r, custom: text }))} onReport={report}
             onToggleReasonNod={(id) => saveMine((d) => { if (d.rnods[id]) delete d.rnods[id]; else d.rnods[id] = 1; })}
             onDeleteReason={(id) => saveMine((d) => { d.reasons = d.reasons.filter((x) => x.id !== id); delete d.rnods[id]; }, '제보를 지웠습니다.')} />
         )}
       </View>
 
-      <LocationSheet visible={sheet === 'loc'} loc={prefs.loc} onClose={() => setSheet(null)}
-        onPick={(l) => { setPrefs((p) => ({ ...p, loc: l })); setSheet(null); toast(`근무지를 ${l}(으)로 바꿨습니다.`); }} />
+      <LocationSheet visible={sheet === 'loc'} loc={prefs.loc} gpsOn={gpsOn} gpsAvailable={Cloud.gpsAvailable} onClose={() => setSheet(null)}
+        onGps={turnGpsOn}
+        onPick={(l) => {
+          // 역을 고르면 그 역 기준으로 바뀐다. 내 위치를 쓰던 중이면 위치 동의도 함께 끈다(다시 켜면 다시 묻는다).
+          setPrefs((p) => ({ ...p, loc: l, locMode: 'station', locConsent: null }));
+          setHere({ coords: null, at: 0, locating: false, note: '' });
+          setSheet(null); toast(`근무지를 ${l}(으)로 바꿨습니다.`);
+        }} />
+      <TrendSheet visible={Cloud.trendsAvailable && prefs.trend == null && screen === 'home' && !sheet}
+        onAnswer={(v) => { setPrefs((p) => ({ ...p, trend: v })); toast(v ? '고마워요. 익명으로만 보냅니다.' : '알겠어요. 설정에서 언제든 바꿀 수 있어요.'); }} />
       <ShareSheet visible={sheet === 'share'} r={view} text={view ? shareText({ menu: view.menu, ans, reason: view.reason }) : ''} onClose={() => setSheet(null)} toast={toast} />
       <TeamSheet visible={sheet === 'team'} onClose={() => setSheet(null)} available={Team.teamAvailable} team={team} name={prefs.name}
         props={props} myPicks={mine ? mine.picks : {}} inviteCode={inviteCode}
@@ -307,6 +367,8 @@ function Main({ initialPrefs }) {
       <WeekSheet visible={sheet === 'week'} report={weekReport(prefs.log, now)} onClose={() => setSheet(null)} toast={toast} />
       <ScoreSheet visible={sheet === 'score'} rows={rows} team={team} available={Team.teamAvailable} onClose={() => setSheet(null)} />
       <SettingsSheet visible={sheet === 'settings'} prefs={prefs} teamOn={teamOn} onClose={() => setSheet(null)}
+        gpsAvailable={Cloud.gpsAvailable} trendsAvailable={Cloud.trendsAvailable}
+        onGpsOff={turnGpsOff} onTrend={(v) => setPrefs((p) => ({ ...p, trend: v }))}
         onPayday={(d) => setPrefs((p) => ({ ...p, payday: d }))}
         onHaptics={(v) => { setHaptics(v); setPrefs((p) => ({ ...p, haptics: v })); }}
         onName={(n) => { setPrefs((p) => ({ ...p, name: n })); if (team.code) saveMine((d) => { d.name = n; }, '닉네임을 바꿨습니다.'); else toast('닉네임을 저장했습니다.'); }}

@@ -1,0 +1,151 @@
+# 점메추리알 — 서버 배포 (Firestore 보안 규칙 · 서버 함수)
+#
+# 손으로만 돈다. 앱 빌드와 따로다(서버는 2~3분, 앱 빌드는 30분).
+#
+# 무엇을 올리나
+#   rules      firestore.rules — 트렌드 기록(쓰기만), 위치 확인자료(서버만), 팀(닫힘)
+#   functions  functions/ — nearby (카카오 로컬 API 중계, 서울 리전)
+#
+# 필요한 저장소 시크릿 (테니스매치와 이름이 다르다 — 다른 Firebase 프로젝트·다른 카카오 앱)
+#   JEOMMECHU_FIREBASE_SERVICE_ACCOUNT   점메추리알 Firebase 프로젝트의 서비스 계정 키(JSON 통째로)
+#   JEOMMECHU_KAKAO_REST_KEY             카카오 디벨로퍼스 → 내 앱 → 앱 키 → REST API 키
+#   ⚠️ 테니스 시크릿(FIREBASE_SERVICE_ACCOUNT, KAKAO_REST_KEY)을 쓰지 않는다.
+#      그 서비스 계정으로 배포하면 테니스 프로젝트 규칙이 덮인다.
+#
+# 프로젝트 ID 는 jeommechu/src/firebaseConfig.js 의 projectId 를 그대로 쓴다(한 곳만 고치면 되게).
+#
+# ⚠️ 함수는 Firebase Blaze(종량제) 요금제여야 올라간다. Spark(무료)면 함수 단계만 실패하고
+#    규칙은 따로 올라간다(테니스 배포와 같은 이유로 둘을 나눠 올림).
+name: 점메추리알 서버 배포
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '배포할 브랜치'
+        type: string
+        default: 'ccr-7fdc516f-v9j687'
+      what:
+        description: '무엇을 올릴까'
+        type: choice
+        options: [all, rules, functions]
+        default: all
+
+env:
+  FIREBASE_TOOLS: '15.27.0'
+
+defaults:
+  run:
+    working-directory: jeommechu
+
+concurrency:
+  group: jeommechu-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            jeommechu/package-lock.json
+            jeommechu/functions/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - run: npm ci
+
+      # 올리기 전에 검사부터. 규칙이 틀리면 앱의 기록·검색이 통째로 막힌다.
+      - name: 검사 (로직 · 서버 함수 · 보안 규칙)
+        run: |
+          npm test
+          npm ci --prefix functions
+          npm run test:functions
+          npm run test:rules
+
+      - name: 프로젝트 확인
+        run: |
+          PID=$(node --input-type=module -e "import('./src/firebaseConfig.js').then(m=>console.log((m.firebaseConfig||{}).projectId||''))")
+          if [ -z "$PID" ]; then
+            echo "::error::src/firebaseConfig.js 가 비어 있습니다. Firebase 웹 앱 설정을 먼저 붙여 넣으세요(RELEASE.md 「Firebase」)."
+            exit 1
+          fi
+          case "$PID" in tennis-match*)
+            echo "::error::테니스 프로젝트($PID)입니다. 점메추리알은 따로 만든 프로젝트여야 합니다."
+            exit 1 ;;
+          esac
+          echo "PROJECT=$PID" >> "$GITHUB_ENV"
+          echo "프로젝트: $PID"
+
+      - name: Firebase 인증 준비
+        env:
+          SA: ${{ secrets.JEOMMECHU_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::JEOMMECHU_FIREBASE_SERVICE_ACCOUNT 시크릿이 비어 있습니다."
+            exit 1
+          fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          node -e "const j=JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP+'/sa.json','utf8')); if(j.project_id!==process.env.PROJECT){console.error('서비스 계정 프로젝트('+j.project_id+')가 firebaseConfig('+process.env.PROJECT+')와 다릅니다.');process.exit(1)}" \
+            || { echo "::error::서비스 계정 JSON 이 아니거나 다른 프로젝트의 키입니다."; exit 1; }
+
+      - name: Firestore 보안 규칙
+        id: rules
+        if: inputs.what == 'all' || inputs.what == 'rules'
+        continue-on-error: true
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@$FIREBASE_TOOLS deploy --only firestore:rules --project "$PROJECT" --non-interactive
+
+      # 키는 러너 안에서만 functions/.env 로 적는다(저장소에는 없다). 값은 찍지 않는다.
+      - name: 서버 함수 키
+        if: inputs.what == 'all' || inputs.what == 'functions'
+        env:
+          KAKAO_REST_KEY: ${{ secrets.JEOMMECHU_KAKAO_REST_KEY }}
+        run: |
+          K="$(printf '%s' "$KAKAO_REST_KEY" | tr -d '[:space:]')"
+          if [ -z "$K" ]; then
+            echo "::warning::JEOMMECHU_KAKAO_REST_KEY 가 없습니다. 함수는 올라가지만 근처 가게 검색이 '서버 설정 없음'으로 실패합니다."
+          else
+            printf 'KAKAO_REST_KEY=%s\n' "$K" > functions/.env
+            echo "KAKAO_REST_KEY: 있음"
+          fi
+
+      - name: 서버 함수
+        id: functions
+        if: inputs.what == 'all' || inputs.what == 'functions'
+        continue-on-error: true
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@$FIREBASE_TOOLS deploy --only functions --project "$PROJECT" --non-interactive --force
+
+      - name: 결과
+        if: always()
+        run: |
+          rm -f functions/.env "$RUNNER_TEMP/sa.json"
+          {
+            echo "### 점메추리알 서버 배포"
+            echo ""
+            echo "| 항목 | 결과 |"
+            echo "|---|---|"
+            echo "| 보안 규칙 | ${{ steps.rules.outcome || 'skipped' }} |"
+            echo "| 서버 함수 | ${{ steps.functions.outcome || 'skipped' }} |"
+            echo ""
+            echo "막혔다면:"
+            echo "- 함수만 실패 → Firebase 요금제가 Blaze 인지, 서비스 계정에 'Cloud Functions 관리자'·'서비스 계정 사용자' 역할이 있는지"
+            echo "- 규칙 실패 → Firestore 데이터베이스를 만들었는지(서울 asia-northeast3)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.rules.outcome }}" = "failure" ] || [ "${{ steps.functions.outcome }}" = "failure" ]; then
+            echo "::error::일부 배포가 실패했습니다 — Summary 를 보세요."
+            exit 1
+          fi

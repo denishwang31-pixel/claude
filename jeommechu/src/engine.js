@@ -103,7 +103,7 @@ export function shareText({ menu, ans, reason }) {
 }
 
 export function mapLinks(loc, kw) {
-  const q = encodeURIComponent(`${loc} ${kw}`);
+  const q = encodeURIComponent(`${loc || ""} ${kw}`.trim());
   return { kakao: `https://map.kakao.com/link/search/${q}`, naver: `https://map.naver.com/p/search/${q}` };
 }
 
@@ -206,4 +206,64 @@ export function makeTeamCode(rand = Math.random) {
 export function cleanTeamCode(input) {
   const s = String(input || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   return s.length === 6 && [...s].every((ch) => CODE_ALPHABET.includes(ch)) ? s : null;
+}
+
+
+/* ---------- 위치 · 근처 가게 ---------- */
+/* 좌표를 약 100m 단위로 자른다. 서버·카카오로는 이 값만 간다. */
+export const round3 = (n) => Math.round(n * 1000) / 1000;
+
+/* geohash — 트렌드 기록의 "지역"을 약 5km 격자 이름(5자리)으로만 남기기 위해 쓴다. */
+const GH = '0123456789bcdefghjkmnpqrstuvwxyz';
+export function geohash(lat, lng, len = 5) {
+  let la = [-90, 90], lo = [-180, 180], bit = 0, ch = 0, even = true, out = '';
+  while (out.length < len) {
+    const r = even ? lo : la, v = even ? lng : lat, mid = (r[0] + r[1]) / 2;
+    if (v >= mid) { ch = (ch << 1) | 1; r[0] = mid; } else { ch <<= 1; r[1] = mid; }
+    even = !even;
+    if (++bit === 5) { out += GH[ch]; bit = 0; ch = 0; }
+  }
+  return out;
+}
+
+/* 근처 가게 검색 요청을 만든다.
+   gps 좌표가 있으면 그것(반올림), 목록의 역이면 역 좌표, 직접 입력한 동네면 이름으로. */
+export function nearbyQuery({ loc, coords, kw, cat = 'FD6', stations = {} }) {
+  if (coords) return { kw, cat, at: { lat: round3(coords.lat), lng: round3(coords.lng) } };
+  if (stations[loc]) return { kw, cat, at: { ...stations[loc] } };
+  return { kw, cat, area: String(loc || '').slice(0, 20) };
+}
+
+export function distLabel(m) {
+  if (m == null || !isFinite(m)) return '';
+  if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)}m`;
+  return `${(m / 1000).toFixed(1)}km`;
+}
+
+/* ---------- 점심 트렌드 기록 (익명) ----------
+   "요일·날씨·지역별 직장인 점심" 통계용 한 건. 사람을 알아볼 수 있는 칸은 넣지 않는다.
+     넣는 것  날짜(일 단위)·요일·날씨 선택·월급날/금요일 여부·지역·문답 답·메뉴·행동
+     안 넣는 것  이름·기기·계정 식별자·정확한 좌표·시각(시·분)·직접 입력한 동네 이름
+   지역: 목록의 역 → 역 이름 / 내 위치 → 약 5km 격자 / 직접 입력 → 'etc'
+   firestore.rules 의 validLog() 가 이 모양을 그대로 검사한다. */
+export function trendArea({ loc, coords, stations = {} }) {
+  if (coords) return `gh:${geohash(coords.lat, coords.lng, 5)}`;
+  if (stations[loc]) return loc;
+  return 'etc';
+}
+
+export function trendEntry({ ans, cx, menu, act, area, now }) {
+  if (!menu || !['nod', 'nope', 'reroll'].includes(act)) return null;
+  const quick = ans && ans.mental === 'random';
+  const e = {
+    v: 1, day: dayKey(now), dow: now.getDay(), area: area || 'etc',
+    mode: quick ? 'quick' : 'survey', menu: menu.id, act,
+    pay: !!(cx && cx.pay), fri: !!(cx && cx.fri), wx: (cx && cx.w) || null,
+  };
+  if (!quick && ans) {
+    if (ans.mental) e.mental = ans.mental;
+    if (ans.stomach) e.stomach = ans.stomach;
+    if (ans.companion) e.companion = ans.companion;
+  }
+  return e;
 }

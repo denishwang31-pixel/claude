@@ -2,7 +2,7 @@
    src/engine.js 와 src/data.js 는 React Native 를 import 하지 않으므로 node 에서 그대로 돈다. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MENUS, MENU, QUESTIONS, CTXR } from '../src/data.js';
+import { MENUS, MENU, QUESTIONS, CTXR, LOCS, LOC_COORDS, WEATHER } from '../src/data.js';
 import * as E from '../src/engine.js';
 
 let n = 0;
@@ -153,6 +153,57 @@ console.log('공유');
 t('지도 링크는 근무지+검색어를 인코딩한다', () => {
   const l = E.mapLinks('성수역', '마라탕');
   assert.equal(l.kakao, 'https://map.kakao.com/link/search/%EC%84%B1%EC%88%98%EC%97%AD%20%EB%A7%88%EB%9D%BC%ED%83%95');
+});
+
+console.log('위치 · 근처 가게');
+t('지도 링크: 내 위치 모드(근무지 없음)면 검색어만', () => {
+  assert.equal(E.mapLinks('', '카페').kakao, 'https://map.kakao.com/link/search/%EC%B9%B4%ED%8E%98');
+});
+t('목록의 모든 역에 좌표가 있고 서울·경기 범위 안이다', () => {
+  for (const l of LOCS) {
+    const c = LOC_COORDS[l]; assert.ok(c, `${l} 좌표 없음`);
+    assert.ok(c.lat > 37.2 && c.lat < 37.8 && c.lng > 126.7 && c.lng < 127.3, `${l} 좌표 이상`);
+  }
+});
+t('근처 검색 요청: 내 위치 > 역 좌표 > 지역 이름, 좌표는 100m 단위로 자름', () => {
+  assert.deepEqual(E.nearbyQuery({ loc: '광화문역', coords: { lat: 37.57123, lng: 126.97689 }, kw: '순대국', stations: LOC_COORDS }),
+    { kw: '순대국', cat: 'FD6', at: { lat: 37.571, lng: 126.977 } });
+  assert.deepEqual(E.nearbyQuery({ loc: '강남역', kw: '카페', cat: 'CE7', stations: LOC_COORDS }), { kw: '카페', cat: 'CE7', at: LOC_COORDS['강남역'] });
+  assert.deepEqual(E.nearbyQuery({ loc: '문정역', kw: '포케', stations: LOC_COORDS }), { kw: '포케', cat: 'FD6', area: '문정역' });
+});
+t('거리 표시', () => {
+  assert.equal(E.distLabel(234), '230m'); assert.equal(E.distLabel(3), '10m'); assert.equal(E.distLabel(1530), '1.5km'); assert.equal(E.distLabel(null), '');
+});
+t('geohash: 알려진 값과 같고 5자리(약 5km)', () => {
+  assert.equal(E.geohash(57.64911, 10.40744, 11), 'u4pruydqqvj'); // 위키백과 예시
+  assert.equal(E.geohash(37.571, 126.977).length, 5);
+  assert.equal(E.geohash(37.571, 126.977), E.geohash(37.566, 126.982), '광화문·을지로입구는 같은 칸');
+});
+
+console.log('트렌드 기록 (익명)');
+const RULES = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+const ruleKeys = (() => { const m = RULES.match(/validLog\(d\) \{\s*return d\.keys\(\)\.hasOnly\(\[([^\]]+)\]\)/); return m ? m[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1)) : []; })();
+t('지역: 내 위치=5km 격자, 목록 역=역 이름, 직접 입력=etc (입력한 글은 보내지 않음)', () => {
+  assert.match(E.trendArea({ loc: '광화문역', coords: { lat: 37.571, lng: 126.977 }, stations: LOC_COORDS }), /^gh:[0-9b-hjkmnp-z]{5}$/);
+  assert.equal(E.trendArea({ loc: '광화문역', stations: LOC_COORDS }), '광화문역');
+  assert.equal(E.trendArea({ loc: '우리회사 3층', stations: LOC_COORDS }), 'etc');
+});
+t('기록 한 건: 사람을 알아볼 칸이 없고, 보안 규칙이 받는 칸만 쓴다', () => {
+  const e = E.trendEntry({ ans: { mental: 'boss', stomach: 'soup', companion: 'solo' }, cx: { w: 'rain', pay: true, fri: false }, menu: MENU.sundae, act: 'nod', area: '광화문역', now: at('2026-12-15T12:10:00') });
+  assert.deepEqual(e, { v: 1, day: '2026-12-15', dow: 2, area: '광화문역', mode: 'survey', menu: 'sundae', act: 'nod', pay: true, fri: false, wx: 'rain', mental: 'boss', stomach: 'soup', companion: 'solo' });
+  for (const k of [...Object.keys(e), 'at', 'exp']) assert.ok(ruleKeys.includes(k), `규칙에 없는 칸: ${k}`);
+  for (const bad of ['uid', 'name', 'lat', 'lng', 'time', 'device']) assert.ok(!ruleKeys.includes(bad), `규칙이 ${bad} 를 받는다`);
+});
+t('바로 처방(질문 없음)은 답을 넣지 않고, 이상한 행동은 기록하지 않는다', () => {
+  const e = E.trendEntry({ ans: { mental: 'random', stomach: 'random', companion: 'random' }, cx: { w: null, pay: false, fri: true }, menu: MENU.pho, act: 'reroll', area: 'etc', now: at('2026-12-18T12:00:00') });
+  assert.equal(e.mode, 'quick'); assert.equal('mental' in e, false); assert.equal(e.fri, true); assert.equal(e.wx, null);
+  assert.equal(E.trendEntry({ ans: {}, cx: {}, menu: MENU.pho, act: 'share', area: 'etc', now: new Date() }), null);
+});
+t('규칙이 받는 값 목록이 앱의 날씨·답·메뉴와 맞다', () => {
+  for (const [w] of WEATHER) assert.ok(RULES.includes(`'${w}'`), `규칙에 날씨 ${w} 없음`);
+  for (const q of QUESTIONS) for (const [v] of q.opts) assert.ok(new RegExp(`d\\.${q.key} in \\[[^\\]]*'${v}'`).test(RULES), `규칙에 ${q.key}=${v} 없음`);
+  for (const m of MENUS) assert.match(m.id, /^[a-z]{2,20}$/, `메뉴 id ${m.id} 가 규칙 형식과 다름`);
+  for (const l of LOCS) assert.match(l, /^[가-힣0-9]{1,12}역$/, `역 이름 ${l} 이 규칙 형식과 다름`);
 });
 
 console.log(`\n통과 ${n}개`);
