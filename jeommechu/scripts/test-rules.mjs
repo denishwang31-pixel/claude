@@ -27,7 +27,7 @@ await t('앱이 보내는 모양 그대로면 쓸 수 있다 (격자 지역 · e
   await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ area: 'gh:wydm9', mode: 'quick', mental: 'random', stomach: 'random', companion: 'random', wx: null })));
   await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ area: 'etc' })));
   await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ src: 'toss' })));
-  await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ act: 'go', via: 'kakao' })));
+  await assertSucceeds(addDoc(collection(me, 'lunchLogs'), log({ act: 'go', via: 'kakao', hr: 12 })));
 });
 await t('먹었는지 확인 기록: ate/swap 은 check 모드로만, swap 은 실제 메뉴와 함께', async () => {
   const chk = (x) => { const d = log({ mode: 'check', ...x }); delete d.mental; delete d.stomach; delete d.companion; return d; };
@@ -41,7 +41,8 @@ await t('먹었는지 확인 기록: ate/swap 은 check 모드로만, swap 은 �
   await assertFails(addDoc(collection(me, 'lunchLogs'), log({ like: true })));
 });
 await t('출처는 store/toss 만, go 는 via 와 함께만', async () => {
-  for (const extra of [{ src: 'web' }, { src: null }, { act: 'go' }, { act: 'nod', via: 'kakao' }, { act: 'go', via: 'evil.com' }]) {
+  for (const extra of [{ src: 'web' }, { src: null }, { act: 'go', hr: 12 }, { act: 'nod', via: 'kakao' }, { act: 'go', via: 'evil.com', hr: 12 },
+    { act: 'go', via: 'kakao' }, { act: 'go', via: 'kakao', hr: 24 }, { act: 'go', via: 'kakao', hr: 12.5 }, { act: 'nod', hr: 12 }]) {
     await assertFails(addDoc(collection(me, 'lunchLogs'), log(extra)));
   }
   const noSrc = log(); delete noSrc.src;

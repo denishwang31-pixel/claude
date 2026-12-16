@@ -209,7 +209,8 @@ t('출처(스토어/토스)가 없거나 개발용 웹이면 기록하지 않는
 t('가게로 넘어감(go)은 어디로(via)만 남기고, via 없는 go·이상한 via 는 버린다', () => {
   const base = { ans: {}, cx: {}, menu: MENU.pho, area: '강남역', src: 'store', now: new Date() };
   const e = E.trendEntry({ ...base, act: 'go', via: 'kakao' });
-  assert.equal(e.act, 'go'); assert.equal(e.via, 'kakao');
+  assert.equal(e.act, 'go'); assert.equal(e.via, 'kakao'); assert.equal(e.hr, base.now.getHours());
+  assert.equal('hr' in E.trendEntry({ ...base, act: 'nod' }), false, '시간대는 go 기록에만');
   assert.equal(E.trendEntry({ ...base, act: 'go' }), null);
   assert.equal(E.trendEntry({ ...base, act: 'go', via: 'https://evil' }), null);
   assert.equal('via' in E.trendEntry({ ...base, act: 'nod', via: 'kakao' }), false);

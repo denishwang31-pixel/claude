@@ -263,7 +263,8 @@ export function trendEntry({ ans, cx, menu, act, area, now, src, via }) {
     mode: quick ? 'quick' : 'survey', menu: menu.id, act,
     pay: !!(cx && cx.pay), fri: !!(cx && cx.fri), wx: (cx && cx.w) || null,
   };
-  if (act === 'go') e.via = via;
+  // 가게로 넘어간 시간대(1시간 단위, 0~23시). 분·초는 남기지 않는다.
+  if (act === 'go') { e.via = via; e.hr = now.getHours(); }
   if (!quick && ans) {
     if (ans.mental) e.mental = ans.mental;
     if (ans.stomach) e.stomach = ans.stomach;

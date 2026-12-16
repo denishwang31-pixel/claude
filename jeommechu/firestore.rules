@@ -29,7 +29,7 @@ service cloud.firestore {
     }
 
     function validLog(d) {
-      return d.keys().hasOnly(['v', 'src', 'day', 'dow', 'wx', 'pay', 'fri', 'area', 'mode', 'mental', 'stomach', 'companion', 'menu', 'act', 'via', 'eat', 'like', 'exp'])
+      return d.keys().hasOnly(['v', 'src', 'day', 'dow', 'wx', 'pay', 'fri', 'area', 'mode', 'mental', 'stomach', 'companion', 'menu', 'act', 'via', 'hr', 'eat', 'like', 'exp'])
         && d.keys().hasAll(['v', 'src', 'day', 'dow', 'area', 'mode', 'menu', 'act', 'exp'])
         && d.v == 1
         // 출처: 스토어 앱 / 앱인토스 미니앱. 같은 컬렉션에 모이고 이 칸으로 나눠 본다.
@@ -57,7 +57,10 @@ service cloud.firestore {
         && (!('eat' in d) || d.eat == 'etc' || d.eat.matches('^[a-z]{2,20}$'))
         && (!('like' in d) || (d.like is bool && d.act in ['ate', 'swap']))
         && (!('via' in d) || d.via in ['kakao', 'catchtable', 'tabling', 'tel'])
-        // 보낸 시각은 받지 않는다(at 칸 없음). exp 도 그날 0시 기준이라 시각이 남지 않는다.
+        // hr: 가게로 넘어간 시간대(1시간 단위). go 기록에만, 필수.
+        && (d.act == 'go') == ('hr' in d)
+        && (!('hr' in d) || (d.hr is int && d.hr >= 0 && d.hr <= 23))
+        // 정확한 보낸 시각은 받지 않는다(at 칸 없음, go 의 hr 은 1시간 단위만). exp 도 그날 0시 기준이라 시각이 남지 않는다.
         // exp: 자동 삭제 시각(약 3년 뒤). Firestore TTL 정책이 이 칸을 보고 지운다(RELEASE.md).
         && d.exp is timestamp
         && d.exp > request.time + duration.value(1000, 'd')
