@@ -6,14 +6,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Image, Pressable, AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { adsForSlot, openAd, logImpression, sellerName, AD_SLOTS } from '../lib/ads';
+import { adsForSlot, openAd, logImpression, sellerName, AD_SLOTS, ADS_ENABLED, AD_MARK } from '../lib/ads';
 import { C, R, SHADOW } from '../lib/theme';
 
 /* 이번 실행에서 이미 집계한 광고 — 노출은 광고마다 실행당 한 번만 센다 */
 const seenThisRun = new Set();
 
 export function AdBanner({ ads, slot = AD_SLOTS.HOME, interval = 5000, variant = 'card', style }) {
-  const list = adsForSlot(ads, slot);
+  /* ADS_ENABLED 가 꺼져 있으면(첫 출시) 아무것도 그리지 않는다 — 노출 집계도 안 한다 */
+  const list = ADS_ENABLED ? adsForSlot(ads, slot) : [];
   const [i, setI] = useState(0);
   const [focused, setFocused] = useState(true);
   const [active, setActive] = useState(AppState.currentState === 'active');
@@ -76,7 +77,9 @@ export function AdBanner({ ads, slot = AD_SLOTS.HOME, interval = 5000, variant =
             {!!seller && <Text style={{ fontSize: 10, color: C.sub }}>{seller}</Text>}
           </View>
         </View>
-        <Text style={{ fontSize: 9, color: C.faint, paddingRight: 10 }}>AD</Text>
+        <View style={{ marginRight: 10, backgroundColor: C.ink, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
+          <Text style={{ fontSize: 12, color: '#FFFFFF', fontWeight: '800' }}>{AD_MARK}</Text>
+        </View>
       </Pressable>
     );
   }
@@ -98,8 +101,8 @@ export function AdBanner({ ads, slot = AD_SLOTS.HOME, interval = 5000, variant =
         )}
         <View style={{ flex: 1, padding: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ backgroundColor: C.fill, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 }}>
-              <Text style={{ fontSize: 9, color: C.faint, fontWeight: '800' }}>AD</Text>
+            <View style={{ backgroundColor: C.ink, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
+              <Text style={{ fontSize: 12, color: '#FFFFFF', fontWeight: '800' }}>{AD_MARK}</Text>
             </View>
             {!!ad.category && <Text style={{ fontSize: 10, color: C.green2, fontWeight: '700' }}>{ad.category}</Text>}
           </View>

@@ -208,19 +208,19 @@ export function buildShelves(videos, savedIds = new Set()) {
 }
 
 /**
- * 이 영상을 고치거나 지울 수 있나.
- * 앱 운영자는 전부, 승인된 코치는 자기가 올린 것만(규칙과 같다).
- * 「추천」 표시는 앱 운영자만.
+ * 이 영상을 고치거나 지울 수 있나 — **앱 관리자만**(2026-12-16 수익화 정리, 규칙과 같다).
+ * 예전엔 승인된 코치가 자기 영상을 올리고 고쳤다. 코치에게 원포인트 노출 대가를 받지
+ * 않기로 하면서 원포인트는 운영자가 고른 무료 영상만 싣는다. 예전에 코치가 올린 영상은
+ * 그대로 두되(무료 편집 게재) 코치도 더는 고치지 못한다.
  */
-export function canManage(v, { me, isAppAdmin, isCoach }) {
+export function canManage(v, { me, isAppAdmin }) {
   if (!v || !me) return false;
-  if (isAppAdmin) return true;
-  return !!isCoach && v.createdBy === me;
+  return !!isAppAdmin;
 }
 export const canPin = ({ isAppAdmin }) => !!isAppAdmin;
 /** 비공개 처리(권리자 요청 등) — 앱 관리자만 */
 export const canHide = ({ isAppAdmin }) => !!isAppAdmin;
-export const canUpload = ({ isAppAdmin, isCoach }) => !!isAppAdmin || !!isCoach;
+export const canUpload = ({ isAppAdmin }) => !!isAppAdmin;
 
 /**
  * 예전 자리(클럽별 tips)에서 옮길 영상.

@@ -19,7 +19,7 @@ import {
 import { GEAR_CATEGORIES, GEAR_CATEGORY_HINT } from '../lib/constants';
 import { useClub } from '../hooks/useClub';
 import { GearSheet } from './GearSheet';
-import { openAd, sellerName, AD_SLOTS } from '../lib/ads';
+import { openAd, sellerName, AD_SLOTS, AFFILIATE_DISCLOSURE, affiliateActive } from '../lib/ads';
 import {
   GEAR_MODE, GEAR_MODE_LABEL, gearMode, margin, marginText, gearReady, isSoldOut,
 } from '../lib/dropship';
@@ -418,6 +418,8 @@ export function GearScreen({ title = '용품', renderTop = null } = {}) {
     <Text style={{ fontSize: 12, fontWeight: '500', color: C.faint, marginTop: S.xl, textAlign: 'center', lineHeight: 17, paddingHorizontal: PAD }}>
       상품 정보와 결제는 각 판매처가 제공합니다.{'\n'}
       {APP_NAME}는 통신판매중개자가 아니며 거래에 관여하지 않습니다.
+      {/* 대가성 문구 자리 — 제휴 코드가 생기면 자동으로 켜진다(src/lib/ads.js). 지금은 꺼져 있다 */}
+      {affiliateActive() ? `\n${AFFILIATE_DISCLOSURE}` : ''}
     </Text>
   );
 

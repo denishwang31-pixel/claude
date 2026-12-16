@@ -4,14 +4,18 @@
    돈이 어느 쪽으로 흐르는가 (여기를 헷갈리면 전부 거꾸로 된다)
      **코치가 앱에 낸다.** 앱이 코치에게 주는 것이 아니다.
 
-     코치가 얻는 것: 영상이 모든 클럽 회원에게 노출된다 → 유튜브 구독자가
-     늘고 레슨 문의가 들어온다. 그 대가로 월 광고비를 앱에 낸다.
-     즉 이 영상은 콘텐츠가 아니라 코치가 돈을 내고 싣는 **광고**다.
+   광고 상품 = 「코치 탭 프로필 노출」 (2026-12-16 다시 정함)
+     예전엔 "원포인트에 영상이 노출되는 것"이 광고였다. 이제 원포인트는 운영자가
+     고른 무료 영상만 싣고(광고 0), 코치에게서 그 대가를 받지 않는다.
+     코치가 광고비를 내면 그 달 **코치 탭 맨 위 「광고」 칸(최대 AD_SLOT_MAX 명)**에
+     프로필이 나간다. 칸에는 늘 「광고」 표기를 붙이고, 아래 일반 목록은 광고와
+     무관하게 이름순이다(그 기준을 화면에 한 줄로 적는다).
+     앱 안에는 광고 가격·구매 버튼·결제 유도가 없다 — 계약·청구는 앱 밖에서 하고,
+     앱 주인이 [코치 승인·광고비] 화면에서 그 달 광고를 켜고 장부를 적는다.
 
    왜 승인이 필요한가
-     승인이 곧 "이번 달 이 코치의 광고를 싣는다"는 결정이고, 동시에
-     그 달 광고비를 청구할 근거가 된다. 승인한 사람과 시각을 남기지 않으면
-     나중에 "왜 이 광고가 나갔나", "이 달 청구가 맞나"를 확인할 수 없다.
+     프로필·소개 영상은 승인한 것만 회원에게 보인다. 승인한 사람과 시각을 남기지
+     않으면 나중에 "왜 이 프로필이 나갔나"를 확인할 수 없다.
      그래서 상태 전이를 이 파일 한 곳에서만 만든다 — 화면이 status 를
      직접 손대지 않는다.
 
@@ -219,17 +223,45 @@ export function searchCoaches(list, q = {}) {
   });
 }
 
-/** 검색 결과 정렬 — 영상을 올린 코치가 먼저, 그 다음 이름순.
-    영상이 곧 이 화면의 콘텐츠라서 빈 프로필이 위에 오면 화면이 비어 보인다. */
-export const sortCoaches = (list, videoCountOf = () => 0) =>
-  [...(list || [])].sort((a, b) =>
-    (videoCountOf(b.id) - videoCountOf(a.id))
-    || String(a.name || '').localeCompare(String(b.name || '')));
+/** 일반 목록 정렬 — **이름순(가나다)만**. 광고비·영상 수와 무관하다(2026-12-16).
+    예전엔 영상을 올린 코치를 먼저 보였는데, 광고를 내는 코치가 영상도 많아 사실상
+    유료 우대가 됐다. 광고는 위의 「광고」 칸에서만, 그 아래는 중립 정렬. */
+export const sortCoaches = (list) =>
+  [...(list || [])].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'));
+
+/** 코치 탭 일반 목록 위에 적는 정렬 기준 한 줄 */
+export const LIST_ORDER_NOTICE = '아래 목록은 광고와 관계없이 고른 지역의 승인된 코치를 이름순(가나다)으로 보여 줍니다.';
+
+/* ---------- 코치 탭 광고 칸 ---------- */
+export const AD_SLOT_MAX = 2;
+export const AD_LABEL = '광고';
+export const AD_NOTICE = '광고 · 코치가 광고비를 내고 노출합니다';
+
+/** 그 달 광고를 싣는 코치인가 — adMonths 는 앱 운영자만 적는다(규칙) */
+export const isAdOn = (c, month) => (c && Array.isArray(c.adMonths) ? c.adMonths.includes(month) : false);
+
+/**
+ * 코치 탭 맨 위 「광고」 칸에 나갈 코치 — 지금 고른 지역 조건에 맞는 것 중 그 달 광고 코치.
+ * 이름순으로 최대 AD_SLOT_MAX 명. 남는 코치는 앱 주인 화면이 경고한다(adOverflow).
+ */
+export function adCoaches(list, month) {
+  return sortCoaches(publicCoaches(list).filter((c) => isAdOn(c, month))).slice(0, AD_SLOT_MAX);
+}
+/** 그 달 광고 코치가 칸 수보다 많은가 — 지역 구분 없이 센다 */
+export const adOverflow = (coaches, month) =>
+  Math.max(0, publicCoaches(coaches).filter((c) => isAdOn(c, month)).length - AD_SLOT_MAX);
+
+/** 그 달 광고 켜기·끄기 패치 — 다른 달 기록은 그대로 둔다(청구 근거) */
+export function adMonthsPatch(c, month, on) {
+  const cur = new Set((c && c.adMonths) || []);
+  if (on) cur.add(month); else cur.delete(month);
+  return { adMonths: [...cur].sort() };
+}
 
 /* ---------- 광고비 청구 (코치 → 앱) ----------
 
-   금액은 월 3~5만원. 코치마다 다를 수 있어(노출 자리·영상 편수) 앱 주인이
-   정하고, 범위를 벗어나면 화면이 막는다.
+   상품: 코치 탭 프로필 노출(위 「광고 칸」). 금액은 월 3~5만원. 조건·환불은
+   코치와 맺는 별도 계약에 따르고, 앱 주인이 정하며 범위를 벗어나면 화면이 막는다.
 
    지금은 "청구서를 만들고 받았는지 표시하는" 장부까지만이다.
    앱 안에서 카드로 자동 결제되는 구독은 PG 계약이 필요하다 —
@@ -261,19 +293,15 @@ export const billingAmountOk = (n) =>
   Number.isFinite(Number(n)) && Number(n) >= BILLING_MIN && Number(n) <= BILLING_MAX;
 
 /**
- * 그 달 광고비 청구 대상 — 승인된 영상이 그 달에 한 편이라도 노출된 코치.
+ * 그 달 광고비 청구 대상 — 그 달 코치 탭 광고 칸에 프로필이 나간 코치(adMonths).
  *
- * 왜 "영상이 있어야" 하나
- *   광고비는 노출의 대가다. 프로필만 올려 두고 영상을 안 올린 코치에게
- *   청구하면 받을 근거가 없다. 반대로 영상이 나갔으면 청구할 근거가 있다.
+ * 왜 영상 수가 아니라 광고 칸인가 (2026-12-16)
+ *   광고비는 「코치 탭 프로필 노출」의 대가다. 원포인트 영상 노출은 더 이상 상품이
+ *   아니다(원포인트는 광고 0). 영상을 몇 편 올렸든 광고 칸에 안 나갔으면 받을 근거가 없다.
  */
-export function billingTargets(coaches, videos, month) {
-  const approved = publicVideos(videos).filter((v) => String(v.createdAt || '').startsWith(month));
-  const count = {};
-  approved.forEach((v) => { count[v.coachId] = (count[v.coachId] || 0) + 1; });
-  return publicCoaches(coaches)
-    .filter((c) => count[c.id] > 0)
-    .map((c) => ({ coachId: c.id, name: c.name, videoCount: count[c.id] }));
+export function billingTargets(coaches, month) {
+  return sortCoaches(publicCoaches(coaches).filter((c) => isAdOn(c, month)))
+    .map((c) => ({ coachId: c.id, name: c.name }));
 }
 
 /**

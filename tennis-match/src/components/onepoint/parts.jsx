@@ -145,7 +145,8 @@ export function SourceNotice() {
 /* ---------------- 선반 카드 (세로: 썸네일 → 제목 → 메타) ---------------- */
 export function VideoCard({ v, width, watched, showCategory = true, onPress, onLongPress }) {
   const h = Math.round((width * 9) / 16);
-  const meta = [showCategory ? catOf(v) : '', v.coachName ? `${v.coachName} 코치` : v.note].filter(Boolean).join(' · ');
+  /* 코치 이름은 붙이지 않는다 — 원포인트는 광고 0(코치 영상도 무료 편집 게재로만 다룬다) */
+  const meta = [showCategory ? catOf(v) : '', v.note].filter(Boolean).join(' · ');
   return (
     <Pressable
       onPress={onPress} onLongPress={onLongPress} delayLongPress={400}
@@ -183,11 +184,10 @@ export function VideoRow({ v, watched, q = '', showCategory = true, onPress, onL
           fontSize: 16, fontWeight: '700', lineHeight: 22, color: watched ? C.sub : C.text,
         }} />
         <SourceLine channel={v.channel} />
-        {(showCategory || !!level || !!v.coachName) && (
+        {(showCategory || !!level) && (
           <View style={{ flexDirection: 'row', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
             {showCategory && <MetaBadge>{catOf(v)}</MetaBadge>}
             {!!level && <MetaBadge tone="level">{level}</MetaBadge>}
-            {!!v.coachName && <MetaBadge tone="level">{v.coachName} 코치</MetaBadge>}
           </View>
         )}
         {!!v.note && (
@@ -456,42 +456,22 @@ export function CategoryChips({ items, value, onChange }) {
 /* 광고처럼 보이면 안 된다. 채운 초록 버튼을 쓰지 않고 글자 링크만.
    놓는 곳은 두 군데뿐 — 재생 화면 맨 아래(card), 영역 모아보기 맨 끝.
    코치가 한 명도 없으면 아무것도 그리지 않는다. */
-export function CoachLine({ category, count, onPress, card, coachName }) {
-  if (!count && !coachName) return null;
-  /* 코치가 올린 영상이면 "아무 코치"가 아니라 그 코치에게 바로 잇는다 —
-     방금 본 영상의 주인이라 가장 자연스러운 다리다. */
-  const lead = coachName ? `이 영상을 올린 ${coachName} 코치`
-    : card ? '직접 봐 줄 사람이 필요하면' : `${category}, 직접 봐 줄 사람이 필요하면`;
-  const sub = coachName ? '경력·연락처 보기' : `등록된 코치 ${count}명`;
-  const link = (
-    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel="코치 보기"
-      style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', paddingLeft: 8, opacity: pressed ? 0.6 : 1 })}>
-      <Text maxFontSizeMultiplier={MAXF} style={{ fontSize: 16, fontWeight: '800', color: C.green }}>코치 보기 ›</Text>
-    </Pressable>
-  );
-  if (card) {
-    return (
-      <View style={{
-        marginTop: 20, borderRadius: 16, borderWidth: 1, borderColor: C.border,
-        backgroundColor: C.surface, paddingHorizontal: PAD, paddingVertical: 8,
-        flexDirection: 'row', alignItems: 'center',
-      }}>
-        <View style={{ flex: 1 }}>
-          <Text maxFontSizeMultiplier={MAXF} style={{ fontSize: 15, fontWeight: '600', color: C.sub }}>{lead}</Text>
-          <Text maxFontSizeMultiplier={MAXF} style={{ fontSize: 13, fontWeight: '600', color: C.sub, marginTop: 2 }}>{sub}</Text>
-        </View>
-        {link}
-      </View>
-    );
-  }
+/* 코치로 가는 중립 한 줄 (2026-12-16 수익화 정리)
+   원포인트·재생 화면에는 광고가 없다. 특정 코치를 밀지 않고 코치 탭으로만 잇는다 —
+   어느 코치가 위에 오는지는 코치 탭의 광고 표기·정렬 기준이 정한다. */
+export const COACH_LINE_TEXT = '이 기술, 레슨으로 배우고 싶다면';
+export function CoachLine({ onPress, card }) {
+  if (!onPress) return null;
   return (
-    <View style={{
-      marginTop: 12, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 4,
-      flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap',
-    }}>
-      <Text maxFontSizeMultiplier={MAXF} style={{ flexShrink: 1, fontSize: 15, fontWeight: '600', color: C.sub }}>{lead}</Text>
-      <View style={{ marginLeft: 'auto' }}>{link}</View>
-    </View>
+    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel="코치 찾기"
+      style={({ pressed }) => ({
+        marginTop: card ? 20 : 12, minHeight: 48, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap',
+        borderTopWidth: card ? 0 : 1, borderTopColor: C.border, paddingTop: card ? 0 : 4,
+        opacity: pressed ? 0.6 : 1,
+      })}>
+      <Text maxFontSizeMultiplier={MAXF} style={{ flexShrink: 1, fontSize: 15, fontWeight: '600', color: C.sub }}>{COACH_LINE_TEXT}</Text>
+      <Text maxFontSizeMultiplier={MAXF} style={{ marginLeft: 'auto', paddingLeft: 8, fontSize: 15, fontWeight: '800', color: C.green }}>코치 찾기 ›</Text>
+    </Pressable>
   );
 }
 

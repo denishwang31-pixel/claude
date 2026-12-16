@@ -38,6 +38,7 @@ import {
   statusTone, normalizeCoach, coachProfileReady, submitPatch,
   searchCoaches, sortCoaches, publicVideos, lessonSlotText, sortLessonSlots,
   lessonSlotOk, videoThumb, videoReady, DAYS,
+  adCoaches, billingMonth, AD_LABEL, AD_NOTICE, LIST_ORDER_NOTICE,
 } from '../lib/coach';
 import { SIDO_LIST, gunguOf } from '../lib/regions';
 import { ALL_COURTS, courtRegionText } from '../lib/courtData';
@@ -71,11 +72,11 @@ function Avatar({ coach, size }) {
 }
 
 /* ---------------- 코치 한 줄 ---------------- */
-function CoachRow({ coach, videoCount, onPress }) {
+function CoachRow({ coach, videoCount, onPress, ad = false }) {
   const slots = (coach.lessonSlots || []).length;
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
-      accessibilityLabel={[`${coach.name} 코치`, coach.regionText, videoCount ? `영상 ${videoCount}개` : ''].filter(Boolean).join(', ')}
+      accessibilityLabel={[ad ? '광고' : '', `${coach.name} 코치`, coach.regionText, videoCount ? `영상 ${videoCount}개` : ''].filter(Boolean).join(', ')}
       style={({ pressed }) => ({
         flexDirection: 'row', gap: 12, paddingVertical: 12, minHeight: 88,
         borderBottomWidth: 1, borderBottomColor: C.border, opacity: pressed ? 0.8 : 1,
@@ -533,13 +534,12 @@ export function CoachScreen({ uid, flash, renderTop = null, openId: askOpen = nu
     return n;
   }, [clipsOf]);
 
+  /* 일반 목록은 이름순만(광고·영상 수와 무관). 광고는 위의 「광고」 칸에서만(2026-12-16) */
   const list = useMemo(
-    () => sortCoaches(
-      searchCoaches(coaches, { sido, gungu, keyword: kw, courtRegions }),
-      (id) => videoCount[id] || 0,
-    ),
-    [coaches, sido, gungu, kw, courtRegions, videoCount],
+    () => sortCoaches(searchCoaches(coaches, { sido, gungu, keyword: kw, courtRegions })),
+    [coaches, sido, gungu, kw, courtRegions],
   );
+  const ads = useMemo(() => adCoaches(list, billingMonth()), [list]);
 
   const player = (
     <PlayerModal
@@ -579,9 +579,9 @@ export function CoachScreen({ uid, flash, renderTop = null, openId: askOpen = nu
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: PAD, paddingBottom: bottomPad }}>
           {mine?.status === COACH_STATUS.APPROVED && (
             <View style={{ backgroundColor: C.greenSoft, borderRadius: 16, padding: PAD, marginBottom: 8 }}>
-              <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 15, fontWeight: '800', color: C.green }}>원포인트에 영상을 올릴 수 있어요</Text>
+              <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 15, fontWeight: '800', color: C.green }}>코치 탭에 프로필이 보이고 있어요</Text>
               <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 14, fontWeight: '600', color: C.text, marginTop: 4, lineHeight: 20 }}>
-                레벨업 › 원포인트 오른쪽 위 ＋ 에서 올리면 모든 회원에게 바로 보이고, 영상 아래에 코치님 이름이 붙어요.
+                회원이 지역으로 찾으면 이름순 목록에 나와요. 소개 영상은 아래에서 올리면 승인 뒤 코치님 상세 화면에 보여요.
               </Text>
             </View>
           )}
@@ -627,8 +627,26 @@ export function CoachScreen({ uid, flash, renderTop = null, openId: askOpen = nu
           </View>
         )}
 
+        {/* 광고 칸 — 늘 「광고」 표기. 가격·구매 버튼은 없다 */}
+        {ads.length > 0 && (
+          <View style={{ marginHorizontal: PAD, marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface, paddingHorizontal: 12, paddingTop: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ backgroundColor: C.ink, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+                <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 13, fontWeight: '800', color: '#FFFFFF' }}>{AD_LABEL}</Text>
+              </View>
+              <Text maxFontSizeMultiplier={1.3} style={{ flexShrink: 1, fontSize: 13, fontWeight: '600', color: C.sub }}>{AD_NOTICE}</Text>
+            </View>
+            {ads.map((c) => (
+              <CoachRow key={`ad-${c.id}`} coach={c} videoCount={videoCount[c.id] || 0} onPress={() => setOpenId(c.id)} ad />
+            ))}
+          </View>
+        )}
+
         <View style={{ marginTop: 8 }}>
           <ShelfHeader title={`${regionTitle} 코치`} count={list.length} />
+          <Text maxFontSizeMultiplier={1.3} style={{ marginHorizontal: PAD, marginTop: -2, fontSize: 13, fontWeight: '500', color: C.sub, lineHeight: 19 }}>
+            {LIST_ORDER_NOTICE}
+          </Text>
         </View>
         {list.length === 0 ? (
           <EmptyBlock title="아직 등록된 코치가 없어요"
@@ -650,7 +668,7 @@ export function CoachScreen({ uid, flash, renderTop = null, openId: askOpen = nu
             <View style={{ flex: 1 }}>
               <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 15, fontWeight: '800', color: C.text }}>코치이신가요?</Text>
               <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 14, fontWeight: '600', color: C.sub, marginTop: 2 }}>
-                프로필이 승인되면 원포인트에 영상도 올릴 수 있어요
+                프로필이 승인되면 코치 탭에서 회원이 찾을 수 있어요
               </Text>
             </View>
             <Text maxFontSizeMultiplier={1.3} style={{ fontSize: 15, fontWeight: '800', color: C.green }}>코치로 등록 ›</Text>

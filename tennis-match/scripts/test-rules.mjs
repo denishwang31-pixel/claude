@@ -1215,73 +1215,61 @@ await T('앱 운영자의 처리 표시 허용',
 await T('앱 운영자도 신고 삭제 거부(기록은 남는다)',
   assertFails(deleteDoc(doc(appAdmin, 'courtReports', 'r1'))));
 
-console.log('\n[원포인트 — 앱 운영자·승인 코치만 올린다]');
+console.log('\n[원포인트 — 앱 운영자만 올리고 고친다 (2026-12-16)]');
 {
   const opAdmin = env.authenticatedContext('appboss').firestore();
   /* 앞의 코치 검사가 coach2 를 대기로 돌려놓으므로 따로 승인된 코치를 둔다 */
   await seed((db) => setDoc(doc(db, 'coaches', 'coach3'), { name: '최코치', status: 'approved' }));
   const opCoach = env.authenticatedContext('coach3').firestore();     // 승인된 코치
   const opPending = env.authenticatedContext('coach1').firestore();   // 대기 중인 코치
-  const V = (o = {}) => ({ title: '포핸드 궤도', category: '포핸드', url: 'https://youtu.be/AAAAAAAAAAA',
+  const V = (o = {}) => ({ category: '포핸드', url: 'https://youtu.be/AAAAAAAAAAA',
     note: '', videoId: 'AAAAAAAAAAA', pinned: false, ...o });
-  await T('앱 운영자의 영상 등록 허용',
+  /* 예전에 코치가 올려 둔 영상(지금은 무료 편집 게재로만 남는다) */
+  await seed((db) => setDoc(doc(db, 'onepoint', 'c1'), V({ title: '예전 제목', createdBy: 'coach3', coachId: 'coach3', coachName: '최코치' })));
+  await T('앱 운영자의 영상 등록 허용(제목 없이)',
     assertSucceeds(setDoc(doc(opAdmin, 'onepoint', 'a1'), V({ createdBy: 'appboss', pinned: true }))));
-  await T('승인된 코치의 자기 영상 등록 허용',
-    assertSucceeds(setDoc(doc(opCoach, 'onepoint', 'c1'), V({ createdBy: 'coach3', coachId: 'coach3', coachName: '최코치' }))));
+  await T('앱 운영자도 코치 표시를 달아 등록 거부',
+    assertFails(setDoc(doc(opAdmin, 'onepoint', 'a9'), V({ createdBy: 'appboss', coachId: 'coach3', coachName: '최코치' }))));
+  await T('승인된 코치의 등록 거부',
+    assertFails(setDoc(doc(opCoach, 'onepoint', 'c2'), V({ createdBy: 'coach3', coachId: 'coach3', coachName: '최코치' }))));
   await T('승인 대기 코치의 등록 거부',
     assertFails(setDoc(doc(opPending, 'onepoint', 'p1'), V({ createdBy: 'coach1', coachId: 'coach1' }))));
   await T('클럽 운영진(앱 운영자 아님)의 등록 거부',
     assertFails(setDoc(doc(owner, 'onepoint', 'o1'), V({ createdBy: 'owner1' }))));
   await T('일반 회원의 등록 거부',
     assertFails(setDoc(doc(mem1, 'onepoint', 'm1'), V({ createdBy: 'mem1' }))));
-  await T('코치가 추천 표시를 달고 등록 거부',
-    assertFails(setDoc(doc(opCoach, 'onepoint', 'c2'), V({ createdBy: 'coach3', coachId: 'coach3', pinned: true }))));
-  await T('코치가 남의 이름(createdBy)으로 등록 거부',
-    assertFails(setDoc(doc(opCoach, 'onepoint', 'c3'), V({ createdBy: 'appboss', coachId: 'coach3' }))));
-  await T('코치가 코치 표시 없이 등록 거부(누가 올렸는지 숨기기)',
-    assertFails(setDoc(doc(opCoach, 'onepoint', 'c4'), V({ createdBy: 'coach3' }))));
   await T('정해진 칸 말고 다른 칸 거부',
     assertFails(setDoc(doc(opAdmin, 'onepoint', 'a2'), V({ createdBy: 'appboss', hack: 1 }))));
   await T('로그인한 회원의 조회 허용',
     assertSucceeds(getDoc(doc(mem1, 'onepoint', 'c1'))));
   await T('비로그인 조회 거부',
     assertFails(getDoc(doc(anon, 'onepoint', 'c1'))));
-  await T('코치의 자기 영상 수정 허용',
-    assertSucceeds(updateDoc(doc(opCoach, 'onepoint', 'c1'), { title: '포핸드 궤도 교정' })));
-  await T('코치가 자기 영상에 추천 표시 거부',
-    assertFails(updateDoc(doc(opCoach, 'onepoint', 'c1'), { pinned: true })));
-  await T('코치가 남(앱 운영자)의 영상 수정 거부',
-    assertFails(updateDoc(doc(opCoach, 'onepoint', 'a1'), { title: 'x' })));
-  await T('코치가 남의 영상 삭제 거부',
-    assertFails(deleteDoc(doc(opCoach, 'onepoint', 'a1'))));
-  await T('앱 운영자의 코치 영상 추천 표시 허용',
-    assertSucceeds(updateDoc(doc(opAdmin, 'onepoint', 'c1'), { pinned: true })));
+  await T('코치가 예전에 올린 자기 영상도 수정 거부',
+    assertFails(updateDoc(doc(opCoach, 'onepoint', 'c1'), { note: '메모' })));
+  await T('코치가 예전 자기 영상 삭제 거부',
+    assertFails(deleteDoc(doc(opCoach, 'onepoint', 'c1'))));
+  await T('앱 운영자의 코치 영상 수정 허용(예전 제목 지우기 포함)',
+    assertSucceeds(updateDoc(doc(opAdmin, 'onepoint', 'c1'), { title: deleteField(), note: '메모', pinned: true })));
   await T('앱 운영자도 올린 사람을 바꾸는 것 거부',
     assertFails(updateDoc(doc(opAdmin, 'onepoint', 'c1'), { createdBy: 'appboss' })));
-  await T('일반 회원의 수정 거부',
-    assertFails(updateDoc(doc(mem1, 'onepoint', 'c1'), { title: 'x' })));
-  /* 2026-12-16 — 제목 없이 등록(원본 제목은 화면에서 받아 씀) · 비공개 처리는 앱 운영자만 */
-  const { title: _t, ...noTitle } = V();
-  await T('제목 없이 등록 허용(앱 운영자)',
-    assertSucceeds(setDoc(doc(opAdmin, 'onepoint', 'a3'), { ...noTitle, createdBy: 'appboss' })));
-  await T('제목 없이 등록 허용(코치)',
-    assertSucceeds(setDoc(doc(opCoach, 'onepoint', 'c5'), { ...noTitle, createdBy: 'coach3', coachId: 'coach3', coachName: '최코치' })));
   await T('앱 운영자의 비공개 처리 허용',
-    assertSucceeds(updateDoc(doc(opAdmin, 'onepoint', 'c5'), { hidden: true })));
-  await T('코치가 자기 영상 비공개 해제 거부',
-    assertFails(updateDoc(doc(opCoach, 'onepoint', 'c5'), { hidden: false })));
-  await T('코치가 비공개로 등록 거부',
-    assertFails(setDoc(doc(opCoach, 'onepoint', 'c6'), { ...noTitle, createdBy: 'coach3', coachId: 'coach3', coachName: '최코치', hidden: true })));
+    assertSucceeds(updateDoc(doc(opAdmin, 'onepoint', 'c1'), { hidden: true })));
   await T('hidden 이 참·거짓이 아니면 거부',
-    assertFails(updateDoc(doc(opAdmin, 'onepoint', 'a3'), { hidden: 'yes' })));
-  await T('수정하면서 예전 제목 지우기 허용(코치)',
-    assertSucceeds(updateDoc(doc(opCoach, 'onepoint', 'c1'), { title: deleteField(), note: '메모' })));
-  await T('일반 회원의 비공개 처리 거부',
-    assertFails(updateDoc(doc(mem1, 'onepoint', 'a3'), { hidden: true })));
-  await T('코치의 자기 영상 삭제 허용',
-    assertSucceeds(deleteDoc(doc(opCoach, 'onepoint', 'c1'))));
+    assertFails(updateDoc(doc(opAdmin, 'onepoint', 'a1'), { hidden: 'yes' })));
+  await T('일반 회원의 수정·비공개 거부',
+    assertFails(updateDoc(doc(mem1, 'onepoint', 'a1'), { hidden: true })));
   await T('앱 운영자의 삭제 허용',
+    assertSucceeds(deleteDoc(doc(opAdmin, 'onepoint', 'c1'))));
+  await T('앱 운영자의 삭제 허용(자기 영상)',
     assertSucceeds(deleteDoc(doc(opAdmin, 'onepoint', 'a1'))));
+
+  console.log('\n[코치 탭 광고(adMonths) — 앱 운영자만]');
+  await T('코치가 자기 프로필에 광고 달 넣기 거부',
+    assertFails(updateDoc(doc(opCoach, 'coaches', 'coach3'), { adMonths: ['2026-12'], status: 'pending' })));
+  await T('코치가 광고 달을 넣어 새로 만들기 거부',
+    assertFails(setDoc(doc(env.authenticatedContext('coach9').firestore(), 'coaches', 'coach9'), { name: 'x', status: 'draft', adMonths: ['2026-12'] })));
+  await T('앱 운영자의 광고 달 지정 허용',
+    assertSucceeds(updateDoc(doc(opAdmin, 'coaches', 'coach3'), { adMonths: ['2026-12'] })));
 
   console.log('\n[원포인트 봤어요·저장 — 본인만]');
   await T('본인 봤어요 기록 허용',

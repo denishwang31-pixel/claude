@@ -643,17 +643,12 @@ service cloud.firestore {
           && request.resource.data.get('coachId', '') == resource.data.get('coachId', '');
       }
       allow read: if signedIn();
+      // 2026-12-16 — 원포인트는 앱 관리자만 올리고 고친다(코치 노출 대가를 받지 않기로 함).
+      // 예전에 코치가 올린 영상(coachId 가 남은 것)도 고치고 지우는 건 앱 관리자만.
       allow create: if shapeOk() && request.resource.data.createdBy == request.auth.uid
-        && (isAppAdmin() || (isApprovedCoach()
-              && request.resource.data.get('coachId', '') == request.auth.uid
-              && request.resource.data.get('pinned', false) == false
-              && request.resource.data.get('hidden', false) == false));
-      allow update: if shapeOk() && sameOwnerFields()
-        && (isAppAdmin() || (isApprovedCoach()
-              && resource.data.createdBy == request.auth.uid
-              && request.resource.data.get('pinned', false) == resource.data.get('pinned', false)
-              && request.resource.data.get('hidden', false) == resource.data.get('hidden', false)));
-      allow delete: if isAppAdmin() || (isApprovedCoach() && resource.data.createdBy == request.auth.uid);
+        && isAppAdmin() && !('coachId' in request.resource.data);
+      allow update: if shapeOk() && sameOwnerFields() && isAppAdmin();
+      allow delete: if isAppAdmin();
     }
     /* 용품 추천 이유 — 문서 이름 = 상품아이디_사람uid (한 사람이 한 상품에 하나).
        쓸 수 있는 사람(src/lib/gearView.js pickEligibility 와 같다):
@@ -730,12 +725,13 @@ service cloud.firestore {
 
       allow read: if signedIn();
 
+      // adMonths = 코치 탭 프로필 광고를 싣는 달(앱 운영자만 정한다, src/lib/coach.js)
       allow create: if isOwner()
         && newStatus() in ['draft', 'pending']
-        && !request.resource.data.keys().hasAny(['reviewedBy', 'reviewedAt']);
+        && !request.resource.data.keys().hasAny(['reviewedBy', 'reviewedAt', 'adMonths']);
 
       allow update: if isOwner()
-        && !touches(['reviewedBy', 'reviewedAt'])
+        && !touches(['reviewedBy', 'reviewedAt', 'adMonths'])
         && newStatus() in ['draft', 'pending'];
 
       allow update: if isAppAdmin();

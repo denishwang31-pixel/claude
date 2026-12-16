@@ -137,7 +137,7 @@ export function PlayerModal({
               {!!v.note && (
                 <View style={{ marginTop: 16, borderRadius: 16, backgroundColor: C.greenSoft, padding: PAD }}>
                   <Text maxFontSizeMultiplier={MAXF} style={{ fontSize: 13, fontWeight: '800', color: C.green }}>
-                    {v.coachName ? `${v.coachName} 코치의 메모` : '메모'}
+                    메모
                   </Text>
                   <Text maxFontSizeMultiplier={MAXF} style={{ marginTop: 4, fontSize: 16, fontWeight: '700', color: C.text, lineHeight: 23 }}>{v.note}</Text>
                   {noteStart != null && (
@@ -179,8 +179,7 @@ export function PlayerModal({
               )}
 
               {!!onGoCoach && (
-                <CoachLine card count={coachCount} coachName={v.coachName}
-                  onPress={() => onGoCoach(v.coachId || null)} />
+                <CoachLine card onPress={() => onGoCoach(null)} />
               )}
 
               {/* 저작권 고지 — 맨 아래 */}

@@ -36,6 +36,7 @@ import {
 } from '../../src/lib/constants';
 import { AD_SLOTS } from '../../src/lib/ads';
 import { AdBanner } from '../../src/components/AdBanner';
+import { LegalNotice } from '../../src/components/LegalNotice';
 import { VenuePicker } from '../../src/components/VenuePicker';
 import { UpdateBanner } from '../../src/components/UpdateBanner';
 import { Icon } from '../../src/components/Icon';
@@ -272,6 +273,7 @@ export default function Home() {
           <Text style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>클럽 없이 둘러보는 중</Text>
         </View>
         <ScrollView contentContainerStyle={{ padding: S.lg, paddingBottom: bottomPad }}>
+          <LegalNotice onOpen={() => router.push({ pathname: '/(tabs)/more', params: { open: 'legal', from: 'home' } })} />
           <EmptyState
             title="클럽에 들어가면 시작됩니다"
             body={'일정·대진표·회비·랭킹은 클럽 단위로 운영됩니다.\n클럽을 찾아 가입 신청하거나 직접 만들어 보세요.'}
@@ -366,6 +368,8 @@ export default function Home() {
       </View>
 
       <ScrollView contentContainerStyle={{ padding: S.lg, paddingBottom: bottomPad }}>
+        {/* 약관·방침 변경 안내 — 시행 7일 전부터(약관 제3조) */}
+        <LegalNotice onOpen={() => router.push({ pathname: '/(tabs)/more', params: { open: 'legal', from: 'home' } })} />
         {/* 코트장 드롭다운 — 여기서 고른 코트가 일정·대진표까지 이어진다 */}
         {/* 받아 놓은 업데이트가 있을 때만 뜬다. 평소엔 아무것도 안 그린다 */}
         <UpdateBanner />

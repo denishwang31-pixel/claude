@@ -222,8 +222,8 @@ export function OnePointScreen({ renderTop, onGoCoach, onGoGear }) {
       setSheet(null);
       flash('고쳤어요');
     } else {
-      /* 앱 관리자가 코치이기도 하면 앱 관리자로 올린다(코치 표시 없이) */
-      await addOnepoint(doc, me, isAppAdmin ? null : myCoach);
+      /* 원포인트는 앱 관리자만 올린다(2026-12-16) — 코치 표시 없이 */
+      await addOnepoint(doc, me, null);
       setSheet(null);
       flash('등록했어요');
       if (!wide) setScrollTo(doc.category); else setCat(doc.category);
@@ -386,7 +386,7 @@ export function OnePointScreen({ renderTop, onGoCoach, onGoGear }) {
             <VideoRow key={v.id} v={v} watched={isWatched(v.id)} showCategory={false}
               onPress={() => open(v)} onLongPress={adminMenu ? () => adminMenu(v) : undefined} />
           ))}
-          {!!onGoCoach && <CoachLine category={cat} count={coachCount} onPress={() => onGoCoach()} />}
+          {!!onGoCoach && <CoachLine onPress={() => onGoCoach()} />}
         </View>
       </View>
     );
@@ -410,7 +410,7 @@ export function OnePointScreen({ renderTop, onGoCoach, onGoGear }) {
           </View>
         )}
         <View style={{ paddingHorizontal: PAD }}>
-          {!!onGoCoach && <CoachLine category={cat} count={coachCount} onPress={() => onGoCoach()} />}
+          {!!onGoCoach && <CoachLine onPress={() => onGoCoach()} />}
         </View>
       </View>
     );

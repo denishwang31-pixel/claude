@@ -1,13 +1,14 @@
 /* ============================================================
    코치 승인 · 광고비 청구 — 앱 주인 전용
 
-   돈의 방향: **코치가 앱에 낸다.** 영상 노출이 곧 광고이고, 그 대가를
-   월 단위로 받는다. 코치는 유튜브 구독자와 레슨 문의를 얻는다.
+   돈의 방향: **코치가 앱에 낸다.** 상품은 「코치 탭 프로필 노출」 — 그 달
+   코치 탭 맨 위 「광고」 칸에 프로필이 나간다(src/lib/coach.js). 원포인트 영상
+   노출은 상품이 아니다(원포인트는 광고 0, 2026-12-16).
 
-   승인과 청구를 한 화면에 둔 이유
-     영상을 승인하면 그 달 광고가 나간 것이고, 그 순간 청구할 근거가
-     생긴다. 두 화면으로 갈라 두면 승인만 해 놓고 청구를 잊는다 —
-     그건 그대로 받지 못한 돈이 된다.
+   광고 켜기와 청구를 한 화면에 둔 이유
+     그 달 광고를 켜면 그 순간 청구할 근거가 생긴다. 두 화면으로 갈라 두면
+     켜 놓고 청구를 잊는다 — 그건 그대로 받지 못한 돈이 된다.
+     계약·금액·환불 조건은 코치와 앱 밖에서 맺는다. 앱에는 가격·결제가 없다.
 
    반려에 사유를 강제하는 이유
      사유 없이 반려하면 코치는 무엇을 고쳐야 할지 모른 채 같은 것을
@@ -23,6 +24,7 @@ import {
   COACH_STATUS, COACH_STATUS_LABEL, VIDEO_STATUS, VIDEO_STATUS_LABEL,
   statusTone, approvePatch, rejectPatch,
   billingMonth, billingId, billingAmountOk, billingTargets, billingDiff,
+  publicCoaches, sortCoaches, isAdOn, adMonthsPatch, adOverflow, AD_SLOT_MAX,
   BILLING_MIN, BILLING_MAX, BILLING_STATUS, BILLING_STATUS_LABEL,
   videoThumb, lessonSlotText, sortLessonSlots,
 } from '../lib/coach';
@@ -73,8 +75,8 @@ export function CoachReviewScreen({ uid, flash }) {
   const nameOf = (id) => coaches.find((c) => c.id === id)?.name || id;
 
   const targets = useMemo(
-    () => billingTargets(coaches, videos, month),
-    [coaches, videos, month],
+    () => billingTargets(coaches, month),
+    [coaches, month],
   );
   const diff = useMemo(
     () => billingDiff(targets, billings, month),
@@ -105,7 +107,7 @@ export function CoachReviewScreen({ uid, flash }) {
   };
   const okVideo = async (v) => {
     await patchCoachVideo(v.id, approvePatch(uid));
-    flash('영상을 승인했습니다 — 이번 달 광고비 청구 대상이 됩니다');
+    flash('영상을 승인했습니다 — 코치 상세 화면에 보입니다');
   };
   const noVideo = async (v, why) => {
     const p = rejectPatch(uid, why);
@@ -128,7 +130,7 @@ export function CoachReviewScreen({ uid, flash }) {
       coachName: t.name,
       month,
       amount: status === BILLING_STATUS.WAIVED ? 0 : Number(raw),
-      videoCount: t.videoCount,
+      product: 'coach-tab-profile',   // 코치 탭 프로필 노출(2026-12-16 상품 정의)
       status,
       ...(status === BILLING_STATUS.PAID
         ? { paidAt: new Date().toISOString(), confirmedBy: uid } : {}),
@@ -272,7 +274,37 @@ export function CoachReviewScreen({ uid, flash }) {
             </Card>
           )}
 
-          <SectionTitle hint="그 달에 광고가 나간 코치만">
+          <SectionTitle hint={`코치 탭 맨 위 「광고」 칸 · 최대 ${AD_SLOT_MAX}명 · 지역이 맞을 때 보임`}>
+            {month} 코치 탭 광고
+          </SectionTitle>
+          {adOverflow(coaches, month) > 0 && (
+            <Card style={{ marginTop: 6, backgroundColor: C.warnBg }}>
+              <Text style={{ fontSize: 12, color: C.warn, lineHeight: 18 }}>
+                광고를 켠 코치가 칸({AD_SLOT_MAX}명)보다 {adOverflow(coaches, month)}명 많습니다. 같은 지역이면 이름순으로
+                앞의 {AD_SLOT_MAX}명만 보입니다 — 노출되지 않는 코치에게 청구하지 않도록 조정해 주세요.
+              </Text>
+            </Card>
+          )}
+          {sortCoaches(publicCoaches(coaches)).map((c) => {
+            const on = isAdOn(c, month);
+            return (
+              <Pressable key={c.id}
+                onPress={async () => {
+                  await patchCoach(c.id, adMonthsPatch(c, month, !on));
+                  flash(on ? `${c.name} · ${month} 광고를 껐습니다` : `${c.name} · ${month} 광고를 켰습니다 — 청구 대상이 됩니다`);
+                }}
+                style={({ pressed }) => ({
+                  marginTop: 6, minHeight: 48, borderRadius: 10, paddingHorizontal: 12,
+                  flexDirection: 'row', alignItems: 'center', backgroundColor: on ? C.greenSoft : C.surface,
+                  borderWidth: 1, borderColor: on ? C.green : C.border, opacity: pressed ? 0.8 : 1,
+                })}>
+                <Text style={[F.bodyBold, { flex: 1 }]}>{c.name}</Text>
+                <Chip tone={on ? 'green' : 'outline'}>{on ? '광고 켜짐' : '광고 안 함'}</Chip>
+              </Pressable>
+            );
+          })}
+
+          <SectionTitle hint="그 달 코치 탭 광고 칸에 나간 코치만">
             {month} 청구 대상
           </SectionTitle>
 
@@ -280,7 +312,7 @@ export function CoachReviewScreen({ uid, flash }) {
             <EmptyState
               icon="🧾"
               title="청구할 건이 없습니다"
-              body="그 달에 승인된 영상이 있어야 청구 대상이 됩니다. 광고가 안 나갔으면 받을 근거도 없습니다."
+              body="위에서 그 달 광고를 켠 코치만 청구 대상이 됩니다. 광고가 안 나갔으면 받을 근거도 없습니다."
             />
           ) : targets.map((t) => {
             const b = billingOf(t.coachId);
@@ -293,7 +325,7 @@ export function CoachReviewScreen({ uid, flash }) {
                   <View style={{ flex: 1 }}>
                     <Text style={F.bodyBold}>{t.name}</Text>
                     <Text style={{ fontSize: 11, color: C.sub, marginTop: 2 }}>
-                      이 달 노출 영상 {t.videoCount}편
+                      코치 탭 프로필 노출
                     </Text>
                   </View>
                   {b
@@ -336,9 +368,9 @@ export function CoachReviewScreen({ uid, flash }) {
           })}
 
           <Text style={{ fontSize: 11, color: C.faint, marginTop: 16, lineHeight: 18 }}>
-            코치가 앱에 내는 광고비입니다. 지금은 청구서를 만들고 입금을 손으로
-            확인하는 장부까지입니다. 앱 안에서 카드로 자동 결제되는 월 구독은
-            PG 계약이 필요해 아직 없습니다.
+            코치가 앱에 내는 광고비입니다(상품: 코치 탭 프로필 노출 · 원포인트와 무관).
+            조건·환불은 코치와 맺는 별도 계약을 따릅니다. 지금은 청구서를 만들고 입금을
+            손으로 확인하는 장부까지이며, 앱 안에는 광고 가격·구매·결제가 없습니다.
             {'\n'}코치는 이 화면을 볼 수 없습니다.
           </Text>
         </View>

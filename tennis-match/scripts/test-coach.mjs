@@ -11,6 +11,7 @@ import {
   submitPatch, approvePatch, rejectPatch, publicCoaches, publicVideos,
   searchCoaches, sortCoaches, lessonSlotText, sortLessonSlots, lessonSlotOk,
   billingMonth, billingId, billingAmountOk, billingTargets, billingDiff,
+  adCoaches, adOverflow, adMonthsPatch, AD_NOTICE, AD_SLOT_MAX, LIST_ORDER_NOTICE,
   BILLING_MIN, BILLING_MAX, BILLING_STATUS,
   youtubeId, videoThumb, videoReady, statusTone,
 } from '../src/lib/coach.js';
@@ -157,8 +158,26 @@ console.log('\n[검색 결과 정렬]');
     { id: 'a', name: '나코치' }, { id: 'b', name: '가코치' }, { id: 'c', name: '다코치' },
   ];
   eq(sortCoaches(list, (id) => ({ a: 0, b: 0, c: 3 }[id] || 0)).map((c) => c.id),
-    ['c', 'b', 'a'], '영상이 많은 코치가 먼저, 같으면 이름순');
-  eq(sortCoaches(list).map((c) => c.id), ['b', 'a', 'c'], '영상 수를 안 주면 이름순');
+    ['b', 'a', 'c'], '영상 수를 줘도 이름순만 — 유료 우대 정렬 없음(2026-12-16)');
+  eq(sortCoaches(list).map((c) => c.id), ['b', 'a', 'c'], '이름순');
+}
+
+console.log('\n[코치 탭 광고 칸 (2026-12-16)]');
+{
+  const cs = [
+    { id: 'a', status: 'approved', name: '다', adMonths: ['2026-12'] },
+    { id: 'b', status: 'approved', name: '가', adMonths: ['2026-12'] },
+    { id: 'c', status: 'approved', name: '나', adMonths: ['2026-12'] },
+    { id: 'd', status: 'approved', name: '라' },
+    { id: 'e', status: 'pending', name: '마', adMonths: ['2026-12'] },
+  ];
+  eq(adCoaches(cs, '2026-12').map((c) => c.id), ['b', 'c'], `광고 칸은 승인된 광고 코치 중 이름순 최대 ${AD_SLOT_MAX}명`);
+  eq(adCoaches(cs, '2026-11'), [], '그 달 광고가 없으면 칸도 없다');
+  eq(adOverflow(cs, '2026-12'), 1, '칸보다 많은 광고 코치 수를 앱 주인에게 알린다');
+  eq(adMonthsPatch({ adMonths: ['2026-11'] }, '2026-12', true), { adMonths: ['2026-11', '2026-12'] }, '켜기 — 지난 달 기록은 남긴다');
+  eq(adMonthsPatch({ adMonths: ['2026-11', '2026-12'] }, '2026-12', false), { adMonths: ['2026-11'] }, '끄기');
+  eq(AD_NOTICE, '광고 · 코치가 광고비를 내고 노출합니다', '광고 표기 문구');
+  ok(/이름순/.test(LIST_ORDER_NOTICE) && /광고와 관계없이/.test(LIST_ORDER_NOTICE), '정렬 기준 한 줄');
 }
 
 console.log('\n[레슨 시간 표기]');
@@ -194,24 +213,17 @@ console.log('\n[광고비 청구 — 돈은 코치 → 앱 방향이다]');
   eq(billingAmountOk(null), false, 'null 도 막는다');
   eq([BILLING_MIN, BILLING_MAX], [30000, 50000], '범위는 3~5만원');
 
+  /* 2026-12-16 — 광고 상품 = 코치 탭 프로필 노출(adMonths). 영상 수와 무관 */
   const coaches = [
-    { id: 'c1', status: 'approved', name: '김' },
-    { id: 'c2', status: 'approved', name: '박' },
-    { id: 'c3', status: 'approved', name: '최' },   // 영상 없음
-    { id: 'c4', status: 'pending', name: '이' },
+    { id: 'c1', status: 'approved', name: '김', adMonths: ['2026-08'] },
+    { id: 'c2', status: 'approved', name: '박', adMonths: ['2026-07', '2026-08'] },
+    { id: 'c3', status: 'approved', name: '최', adMonths: ['2026-07'] },   // 지난달만
+    { id: 'c4', status: 'pending', name: '이', adMonths: ['2026-08'] },    // 승인 전 — 안 나간다
+    { id: 'c5', status: 'approved', name: '정' },                           // 광고 안 함
   ];
-  const videos = [
-    { coachId: 'c1', status: 'approved', createdAt: '2026-08-03' },
-    { coachId: 'c1', status: 'approved', createdAt: '2026-08-20' },
-    { coachId: 'c2', status: 'approved', createdAt: '2026-08-11' },
-    { coachId: 'c2', status: 'pending', createdAt: '2026-08-12' },  // 승인 전 — 노출 안 됐다
-    { coachId: 'c3', status: 'approved', createdAt: '2026-07-30' }, // 지난달
-    { coachId: 'c4', status: 'approved', createdAt: '2026-08-01' }, // 코치가 승인 전
-  ];
-  const t = billingTargets(coaches, videos, '2026-08');
+  const t = billingTargets(coaches, '2026-08');
   eq(t.map((x) => x.coachId), ['c1', 'c2'],
-    '그 달에 광고가 실제로 나간 코치만 청구 대상 — 노출 없이 청구할 근거는 없다');
-  eq(t[0].videoCount, 2, '편수를 함께 준다 — 금액 정할 때 근거가 된다');
+    '그 달 코치 탭 광고 칸에 나간 코치만 청구 대상 — 노출 없이 청구할 근거는 없다');
 
   const d1 = billingDiff(t, [], '2026-08');
   eq(d1.missing.map((x) => x.coachId), ['c1', 'c2'],

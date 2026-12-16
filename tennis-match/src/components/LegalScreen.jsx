@@ -14,6 +14,7 @@ import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { TERMS, PRIVACY, pendingBlanks } from '../lib/legalText';
 import { Card, Chip } from './ui';
+import { LegalNotice } from './LegalNotice';
 import { C } from '../lib/theme';
 
 export function Legal() {
@@ -23,6 +24,7 @@ export function Legal() {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      <LegalNotice closable={false} />
       {blanks.length > 0 && (
         <Card style={{ backgroundColor: C.warnBg, marginBottom: 10 }}>
           <Text style={{ fontSize: 13, fontWeight: '800', color: C.warn }}>

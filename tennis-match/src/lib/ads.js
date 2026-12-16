@@ -15,6 +15,24 @@ import { Linking } from 'react-native';
 import { doc, increment, setDoc } from 'firebase/firestore';
 import { db } from '../../firebaseConfig';
 
+/**
+ * 홈·일정·대진의 용품 배너를 켤까 (2026-12-16)
+ *   첫 출시는 **끈다** — 플레이 콘솔 「광고 포함: 아니요」와 맞춘다. 배너를 다시 켜려면
+ *   이 값을 true 로 바꾸고, 같은 업데이트에서 플레이 콘솔 광고 여부를 「예」로 고쳐야 한다.
+ */
+export const ADS_ENABLED = false;
+
+/** 배너 표기 — 영문 'AD' 대신 한글로, 잘 보이게 */
+export const AD_MARK = '광고';
+
+/**
+ * 용품 링크의 대가성 문구 — 제휴 코드(PARTNERS.code)가 하나라도 있을 때만 켜진다.
+ * 지금은 코드가 없어 꺼져 있다. 코드를 채우는 순간 용품 화면에 자동으로 보인다.
+ */
+export const AFFILIATE_DISCLOSURE =
+  '이 링크로 구매하면 Court 가 판매처로부터 일정 수수료를 받을 수 있습니다. 구매 가격은 같습니다.';
+export const affiliateActive = () => Object.values(PARTNERS).some((p) => !!p.code);
+
 /** 배너가 붙는 자리 — 자리마다 다른 상품을 태울 수 있다 */
 export const AD_SLOTS = {
   HOME: 'home',       // 홈 상단

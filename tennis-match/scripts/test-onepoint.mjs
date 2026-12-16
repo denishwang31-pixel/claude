@@ -181,13 +181,13 @@ console.log('[권한]');
   const mine = { createdBy: 'c1' };
   const other = { createdBy: 'boss' };
   eq(canManage(other, { me: 'boss', isAppAdmin: true }), true, '앱 운영자는 전부');
-  eq(canManage(mine, { me: 'c1', isCoach: true }), true, '코치는 자기 영상');
+  eq(canManage(mine, { me: 'c1', isCoach: true }), false, '코치는 자기 영상도 못 건드림(2026-12-16 앱 관리자 전용)');
   eq(canManage(other, { me: 'c1', isCoach: true }), false, '코치는 남의 영상 못 건드림');
   eq(canManage(mine, { me: 'c1', isCoach: false }), false, '승인이 풀린 코치는 못 건드림');
   eq(canManage(mine, { me: null, isAppAdmin: true }), false, '로그인 없음');
   eq(canPin({ isAppAdmin: false }), false, '추천은 앱 운영자만');
   eq(canPin({ isAppAdmin: true }), true, '앱 운영자 추천');
-  eq(canUpload({ isCoach: true }), true, '승인 코치 등록');
+  eq(canUpload({ isCoach: true }), false, '승인 코치도 등록 못 함(앱 관리자 전용)');
   eq(canUpload({}), false, '일반 회원·클럽 운영진은 등록 못 함');
 }
 
@@ -296,6 +296,25 @@ console.log('[저작권 표기 · 원본 정보 · 비공개 (2026-12-16)]');
   ok(/try \{[\s\S]*require\('expo-screen-orientation'\)[\s\S]*\} catch/.test(ori), '회전 모듈이 없는 예전 빌드에서도 죽지 않는다');
   const appj = JSON.parse(rd('app.json')).expo;
   ok(appj.orientation === 'default' && appj.plugins.some((p) => Array.isArray(p) && p[0] === 'expo-screen-orientation'), 'app.json 회전 허용 + 시작 시 세로');
+}
+
+console.log('[수익화 정리 — 원포인트 광고 0 · 코치 연결은 중립 한 줄 (2026-12-16)]');
+{
+  const rd = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const parts = rd('src/components/onepoint/parts.jsx');
+  ok(/COACH_LINE_TEXT = '이 기술, 레슨으로 배우고 싶다면'/.test(parts) && /코치 찾기 ›/.test(parts), '코치 연결은 중립 한 줄');
+  ok(!/v\.coachName/.test(parts), '카드·줄에 코치 이름(홍보) 없음');
+  const pm = rd('src/components/onepoint/PlayerModal.jsx');
+  ok(/onGoCoach\(null\)/.test(pm) && !/코치의 메모/.test(pm), '재생 화면은 특정 코치로 보내지 않는다');
+  const scr = rd('src/components/onepoint/OnePointScreen.jsx');
+  ok(/addOnepoint\(doc, me, null\)/.test(scr), '코치 표시 없이 올린다');
+  const rules = rd('firestore.rules');
+  const op = rules.slice(rules.indexOf('match /onepoint/{videoId}'), rules.indexOf('match /onepoint/{videoId}') + 2000);
+  ok(!/isApprovedCoach\(\)/.test(op.slice(0, op.indexOf('/* 용품'))), '규칙: 원포인트에 코치 쓰기 권한 없음');
+  const ads = rd('src/lib/ads.js');
+  ok(/export const ADS_ENABLED = false;/.test(ads), '첫 출시는 배너를 끈다(플레이 「광고 포함: 아니요」)');
+  ok(/AD_MARK = '광고'/.test(ads), "배너 표기는 한글 「광고」");
+  ok(!/>AD</.test(rd('src/components/AdBanner.jsx')), "영문 'AD' 표기 없음");
 }
 
 console.log(`\n원포인트 테스트: ${pass} 통과 / ${fail} 실패`);
