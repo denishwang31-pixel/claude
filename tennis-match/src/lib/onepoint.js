@@ -54,6 +54,77 @@ export const videoIdOf = (v) => (v && v.videoId) || parseYouTubeId(v && v.url);
 export const oembedUrl = (url) =>
   `https://www.youtube.com/oembed?url=${encodeURIComponent(String(url || '').trim())}&format=json`;
 
+/* ---------------- 저작권 표기 · 원본 정보 (2026-12-16) ----------------
+   제목·채널명·썸네일은 서버(onepoint 문서)에 **적지 않는다**. 화면에 그릴 때마다
+   유튜브 oEmbed 로 원본을 받아 쓴다 — 원저작자가 제목을 바꾸면 그대로 따라간다.
+   예전에 적어 둔 title 은 oEmbed 를 못 받을 때(삽입 금지·네트워크)만 대신 쓴다. */
+
+export const SOURCE_NAME = 'YouTube';
+/** "출처: 지스타테니스 (YouTube)" — 채널명을 아직 못 받았으면 "출처: YouTube" */
+export const sourceLabel = (channel) =>
+  (String(channel || '').trim() ? `출처: ${String(channel).trim()} (${SOURCE_NAME})` : `출처: ${SOURCE_NAME}`);
+
+/** 원포인트 첫 화면 맨 아래 고지 */
+export const ONEPOINT_NOTICE =
+  '본 메뉴의 영상은 YouTube에 공개된 공식 채널의 콘텐츠를 YouTube 공식 플레이어(API)로 연결하여 무료로 제공합니다. '
+  + '모든 영상의 저작권 및 관련 권리는 각 원저작자(채널)에 있으며, 본 앱은 해당 크리에이터와의 공식 제휴·협찬 관계를 의미하지 않습니다. '
+  + '권리자 본인의 게시 중단 요청 시 즉시 비공개 처리합니다.';
+
+/** 재생 화면 맨 아래 한 줄 */
+export const detailNotice = (channel) =>
+  `${sourceLabel(channel)} · 본 영상은 YouTube 공식 플레이어로 제공되며, 모든 권리는 원저작자에게 있습니다.`;
+
+/** 게시 중단 요청 메일 — 받는 주소는 이용약관 「문의」의 이메일(legalText.js contactEmail) */
+export function takedownMailto(email, v, channel) {
+  if (!email || !v) return null;
+  const id = videoIdOf(v) || '';
+  const subject = `[Court 원포인트] 게시 중단 요청 (${id})`;
+  const body = [
+    '권리자 확인 후 지체 없이 비공개 처리합니다. 아래를 적어 보내 주세요.',
+    '',
+    `영상: https://youtu.be/${id}`,
+    `채널: ${channel || ''}`,
+    '권리자(채널) 이름:',
+    '요청하시는 분과 채널의 관계:',
+    '연락처:',
+  ].join('\n');
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/**
+ * 화면에 그릴 영상 — 문서 + oEmbed 원본 정보.
+ * @param meta  { title, channel, width, height } 또는 없음
+ */
+export function withMeta(v, meta) {
+  const m = meta || {};
+  return {
+    ...v,
+    title: String(m.title || v.title || '').trim() || 'YouTube 영상',
+    channel: m.channel || '',
+    vertical: isVertical(v, m),
+  };
+}
+
+/** 세로 영상(쇼츠)인가 — 주소가 /shorts/ 이거나 oEmbed 가 세로 크기를 줄 때 */
+export function isVertical(v, meta) {
+  if (/youtube\.com\/shorts\//.test(String((v && v.url) || ''))) return true;
+  const w = Number(meta && meta.width);
+  const h = Number(meta && meta.height);
+  return w > 0 && h > w;
+}
+
+/** 플레이어 칸 크기 — 가로 16:9, 세로(쇼츠) 9:16. 세로는 화면 높이의 maxH 비율을 넘지 않게 좁힌다 */
+export function playerBox(screenW, screenH, vertical, { maxWidth = 900, maxH = 0.62 } = {}) {
+  const w = Math.round(Math.min(screenW, maxWidth));
+  if (!vertical) return { width: w, height: Math.round((w * 9) / 16) };
+  const h = Math.min(Math.round((w * 16) / 9), Math.round(screenH * maxH));
+  return { width: Math.round((h * 9) / 16), height: h };
+}
+
+/** 회원에게 보이는 영상 — 운영자가 비공개로 돌린 것은 앱 관리자에게만 */
+export const visibleTo = (videos, isAppAdmin) =>
+  (videos || []).filter((v) => isAppAdmin || !v.hidden);
+
 /**
  * 메모나 주소에서 시작 시각(초)을 찾는다.
  * "3분부터", "1분 30초부터", "3:00", "?t=90", "t=1m30s"
@@ -147,6 +218,8 @@ export function canManage(v, { me, isAppAdmin, isCoach }) {
   return !!isCoach && v.createdBy === me;
 }
 export const canPin = ({ isAppAdmin }) => !!isAppAdmin;
+/** 비공개 처리(권리자 요청 등) — 앱 관리자만 */
+export const canHide = ({ isAppAdmin }) => !!isAppAdmin;
 export const canUpload = ({ isAppAdmin, isCoach }) => !!isAppAdmin || !!isCoach;
 
 /**
@@ -179,7 +252,8 @@ export function searchVideos(videos, q) {
       v,
       score: (norm(v.title).includes(k) ? 3 : 0)
         + (norm(v.note).includes(k) ? 2 : 0)
-        + (norm(catOf(v)).includes(k) ? 1 : 0),
+        + (norm(catOf(v)).includes(k) ? 1 : 0)
+        + (norm(v.channel).includes(k) ? 1 : 0),
     }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || byPinnedThenNew(a.v, b.v))
@@ -262,16 +336,14 @@ export function checkDraft(draft, videos, editingId = null) {
   const dup = videoId
     ? (videos || []).find((v) => v.id !== editingId && videoIdOf(v) === videoId) || null
     : null;
-  const ok = !!videoId && !dup
-    && !!String((draft && draft.title) || '').trim()
-    && CATEGORIES.includes(draft && draft.category);
+  const ok = !!videoId && !dup && CATEGORIES.includes(draft && draft.category);
   return { videoId, urlError, dup, ok };
 }
 
-/** 저장할 문서. 비어 있는 선택 항목은 아예 적지 않는다(예전 영상과 모양을 맞춤). */
+/** 저장할 문서. 비어 있는 선택 항목은 아예 적지 않는다(예전 영상과 모양을 맞춤).
+    ⚠️ 제목은 적지 않는다 — 원본 제목을 화면에서 oEmbed 로 받아 쓴다(위 「저작권 표기」). */
 export function tipDoc(draft, videoId) {
   const out = {
-    title: String(draft.title || '').trim(),
     category: draft.category,
     url: String(draft.url || '').trim(),
     note: String(draft.note || '').trim(),
@@ -282,9 +354,9 @@ export function tipDoc(draft, videoId) {
   return out;
 }
 
-/** 화면 읽기 프로그램이 읽을 한 줄 — "제목, 영역, 수준, 봤어요" */
+/** 화면 읽기 프로그램이 읽을 한 줄 — "제목, 채널, 영역, 수준, 봤어요" */
 export function a11yLabel(v, watched) {
-  return [v.title, catOf(v), levelLabel(v.level), watched ? '봤어요' : '']
+  return [v.title, v.channel ? sourceLabel(v.channel) : '', catOf(v), levelLabel(v.level), watched ? '봤어요' : '']
     .filter(Boolean).join(', ');
 }
 
@@ -293,4 +365,5 @@ export default {
   parseStartAt, formatClock, formatStart, catOf, ms, byPinnedThenNew, inCategory,
   categoryCounts, buildShelves, norm, searchVideos, highlightParts, addRecent,
   suggestionsFor, nextInCategory, checkDraft, tipDoc, a11yLabel, canManage, canPin, canUpload, legacyMoves,
+  sourceLabel, ONEPOINT_NOTICE, detailNotice, takedownMailto, withMeta, isVertical, playerBox, visibleTo, canHide,
 };

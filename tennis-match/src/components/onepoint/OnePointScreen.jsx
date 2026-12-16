@@ -41,19 +41,21 @@ import { useOptionSheet } from '../native';
 import { AddButton } from '../LevelupTop';
 import {
   subOnepoint, addOnepoint, updateOnepoint, setOnepointPinned, deleteOnepoint,
-  subOnepointStates, setOnepointState, subCoaches, subMyCoach, subTips, deleteTip,
+  subOnepointStates, setOnepointState, subCoaches, subMyCoach, subTips, deleteTip, setOnepointHidden,
 } from '../../lib/firestore';
 import { COACH_STATUS } from '../../lib/coach';
 import { getJSON, setJSON } from '../../lib/deviceStore';
 import {
   buildShelves, searchVideos, categoryCounts, inCategory, catOf, addRecent, suggestionsFor,
   canManage, canPin, canUpload, legacyMoves, tipDoc, videoIdOf, CATEGORIES, CATEGORY_ICON,
+  canHide, visibleTo, withMeta,
 } from '../../lib/onepoint';
 import {
   PAD, VideoShelf, VideoRow, VideoCard, ShelfHeader, SearchField, CategoryChips, CoachLine,
-  MemberEmpty, AdminEmpty, NoResults, WordChip, LegacyBanner, CategoryGrid,
+  MemberEmpty, AdminEmpty, NoResults, WordChip, LegacyBanner, CategoryGrid, SourceNotice,
 } from './parts';
 import { PlayerModal } from './PlayerModal';
+import { useYtMeta, metaOf } from './useYtMeta';
 import { VideoAddSheet } from './VideoAddSheet';
 import { C } from '../../lib/theme';
 
@@ -75,19 +77,27 @@ export function OnePointScreen({ renderTop, onGoCoach, onGoGear }) {
   const sheetUi = useOptionSheet();
 
   /* ---- 데이터 ---- */
-  const [items, setItems] = useState([]);
+  const [raw, setRaw] = useState([]);
   const [states, setStates] = useState({});
   const [loaded, setLoaded] = useState(false);
   const [coachCount, setCoachCount] = useState(0);
   const [myCoach, setMyCoach] = useState(null);
   const [legacy, setLegacy] = useState([]);
   const [moving, setMoving] = useState(false);
-  useEffect(() => subOnepoint((l) => { setItems(l); setLoaded(true); }), []);
+  useEffect(() => subOnepoint((l) => { setRaw(l); setLoaded(true); }), []);
   useEffect(() => subOnepointStates(me, setStates), [me]);
   useEffect(() => subCoaches((list) => setCoachCount(list.filter((c) => c.status === COACH_STATUS.APPROVED).length)), []);
   useEffect(() => subMyCoach(me, setMyCoach), [me]);
   /* 예전에 클럽 운영진이 이 클럽에만 올린 영상 — 앱 관리자에게만 옮기기 안내를 띄운다 */
   useEffect(() => (isAppAdmin && clubId ? subTips(clubId, setLegacy) : (setLegacy([]), undefined)), [isAppAdmin, clubId]);
+
+  /* 제목·채널명은 문서가 아니라 유튜브 원본에서(useYtMeta). 비공개 영상은 앱 관리자에게만 */
+  const metaTick = useYtMeta(raw);
+  const items = useMemo(
+    () => visibleTo(raw, !!isAppAdmin).map((v) => withMeta(v, metaOf(v))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [raw, isAppAdmin, metaTick],
+  );
 
   const isCoach = myCoach?.status === COACH_STATUS.APPROVED;
   const who = { me, isAppAdmin: !!isAppAdmin, isCoach };
@@ -177,6 +187,7 @@ export function OnePointScreen({ renderTop, onGoCoach, onGoGear }) {
     const options = [
       { key: 'edit', label: '수정' },
       ...(canPin(who) ? [{ key: 'pin', label: v.pinned ? '추천 해제' : '추천으로 두기' }] : []),
+      ...(canHide(who) ? [{ key: 'hide', label: v.hidden ? '다시 공개하기' : '비공개로 돌리기 (회원에게 숨김)' }] : []),
       { key: 'del', label: '삭제', destructive: true },
     ];
     sheetUi.open({
@@ -186,6 +197,11 @@ export function OnePointScreen({ renderTop, onGoCoach, onGoGear }) {
       onSelect: (o) => {
         if (o.key === 'edit') setSheet({ editing: v });
         else if (o.key === 'pin') setOnepointPinned(v.id, !v.pinned).catch(() => flash('바꾸지 못했어요'));
+        else if (o.key === 'hide') {
+          setOnepointHidden(v.id, !v.hidden)
+            .then(() => flash(v.hidden ? '다시 공개했어요' : '비공개로 돌렸어요 · 회원에게 안 보여요'))
+            .catch(() => flash('바꾸지 못했어요'));
+        }
         else if (o.key === 'del') {
           Alert.alert('이 영상을 지울까요?', '회원 화면에서도 사라져요', [
             { text: '그대로 두기', style: 'cancel' },
@@ -333,6 +349,7 @@ export function OnePointScreen({ renderTop, onGoCoach, onGoGear }) {
             onAll={() => openCategory(s.category)}
             onLayout={(e) => { shelfY.current[s.category] = e.nativeEvent.layout.y; }} />
         ))}
+        <SourceNotice />
       </>
     );
   };

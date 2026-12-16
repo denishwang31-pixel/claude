@@ -1260,6 +1260,24 @@ console.log('\n[원포인트 — 앱 운영자·승인 코치만 올린다]');
     assertFails(updateDoc(doc(opAdmin, 'onepoint', 'c1'), { createdBy: 'appboss' })));
   await T('일반 회원의 수정 거부',
     assertFails(updateDoc(doc(mem1, 'onepoint', 'c1'), { title: 'x' })));
+  /* 2026-12-16 — 제목 없이 등록(원본 제목은 화면에서 받아 씀) · 비공개 처리는 앱 운영자만 */
+  const { title: _t, ...noTitle } = V();
+  await T('제목 없이 등록 허용(앱 운영자)',
+    assertSucceeds(setDoc(doc(opAdmin, 'onepoint', 'a3'), { ...noTitle, createdBy: 'appboss' })));
+  await T('제목 없이 등록 허용(코치)',
+    assertSucceeds(setDoc(doc(opCoach, 'onepoint', 'c5'), { ...noTitle, createdBy: 'coach3', coachId: 'coach3', coachName: '최코치' })));
+  await T('앱 운영자의 비공개 처리 허용',
+    assertSucceeds(updateDoc(doc(opAdmin, 'onepoint', 'c5'), { hidden: true })));
+  await T('코치가 자기 영상 비공개 해제 거부',
+    assertFails(updateDoc(doc(opCoach, 'onepoint', 'c5'), { hidden: false })));
+  await T('코치가 비공개로 등록 거부',
+    assertFails(setDoc(doc(opCoach, 'onepoint', 'c6'), { ...noTitle, createdBy: 'coach3', coachId: 'coach3', coachName: '최코치', hidden: true })));
+  await T('hidden 이 참·거짓이 아니면 거부',
+    assertFails(updateDoc(doc(opAdmin, 'onepoint', 'a3'), { hidden: 'yes' })));
+  await T('수정하면서 예전 제목 지우기 허용(코치)',
+    assertSucceeds(updateDoc(doc(opCoach, 'onepoint', 'c1'), { title: deleteField(), note: '메모' })));
+  await T('일반 회원의 비공개 처리 거부',
+    assertFails(updateDoc(doc(mem1, 'onepoint', 'a3'), { hidden: true })));
   await T('코치의 자기 영상 삭제 허용',
     assertSucceeds(deleteDoc(doc(opCoach, 'onepoint', 'c1'))));
   await T('앱 운영자의 삭제 허용',

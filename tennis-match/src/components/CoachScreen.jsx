@@ -31,7 +31,8 @@ import {
   PAD, ShelfHeader, SubHeader, SearchField, CategoryChips, EmptyBlock, MetaBadge, VideoCard, CourtBackdrop,
 } from './onepoint/parts';
 import { PlayerModal } from './onepoint/PlayerModal';
-import { parseYouTubeId } from '../lib/onepoint';
+import { parseYouTubeId, withMeta } from '../lib/onepoint';
+import { useYtMeta, metaOf } from './onepoint/useYtMeta';
 import {
   COACH_STATUS, COACH_STATUS_LABEL, VIDEO_STATUS, VIDEO_STATUS_LABEL,
   statusTone, normalizeCoach, coachProfileReady, submitPatch,
@@ -492,6 +493,8 @@ export function CoachScreen({ uid, flash, renderTop = null, openId: askOpen = nu
   useEffect(() => subCoaches(setCoaches), []);
   useEffect(() => subCoachVideos(setVideos), []);
   useEffect(() => subOnepoint(setPoints), []);
+  /* 원포인트 영상의 제목·채널은 유튜브 원본에서(저작권 표기) · 비공개 영상은 빼고 */
+  const metaTick = useYtMeta(points);
   useEffect(() => subMyCoach(uid, setMine), [uid]);
   useEffect(() => {
     if (askOpen) { setOpenId(askOpen); setView('find'); onOpened?.(); }
@@ -514,7 +517,7 @@ export function CoachScreen({ uid, flash, renderTop = null, openId: askOpen = nu
   /* 코치의 영상 = 원포인트에 올린 것 + 승인된 소개 영상 */
   const clipsOf = useMemo(() => {
     const m = {};
-    points.filter((v) => v.coachId).forEach((v) => { (m[v.coachId] = m[v.coachId] || []).push(v); });
+    points.filter((v) => v.coachId && !v.hidden).forEach((v) => { (m[v.coachId] = m[v.coachId] || []).push(withMeta(v, metaOf(v))); });
     publicVideos(videos).forEach((v) => {
       const id = parseYouTubeId(v.url);
       if (!id) return;
@@ -522,7 +525,8 @@ export function CoachScreen({ uid, flash, renderTop = null, openId: askOpen = nu
       if (!list.some((x) => (x.videoId || parseYouTubeId(x.url)) === id)) list.push({ ...v, videoId: id, category: v.category || '기타' });
     });
     return m;
-  }, [points, videos]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [points, videos, metaTick]);
   const videoCount = useMemo(() => {
     const n = {};
     Object.keys(clipsOf).forEach((k) => { n[k] = clipsOf[k].length; });

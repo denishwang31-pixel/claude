@@ -443,13 +443,18 @@ export const addOnepoint = (data, uid, coach = null) =>
     createdBy: uid,
     createdAt: serverTimestamp(),
   });
-/** 수정. 수준을 비웠으면 필드를 지운다(없는 것이 "수준 없음"이다). */
+/** 수정. 수준을 비웠으면 필드를 지운다(없는 것이 "수준 없음"이다).
+    예전에 적어 둔 제목(title)도 이때 지운다 — 제목은 원본에서 받아 쓴다(onepoint.js 「저작권 표기」). */
 export const updateOnepoint = (id, data) =>
   updateDoc(doc(db, 'onepoint', id), {
     ...data,
+    title: deleteField(),
     level: data.level ? data.level : deleteField(),
     updatedAt: serverTimestamp(),
   });
+/** 비공개 처리(권리자 요청 등) — 앱 관리자만(규칙). 회원 화면에서 바로 사라진다 */
+export const setOnepointHidden = (id, hidden) =>
+  updateDoc(doc(db, 'onepoint', id), { hidden: !!hidden, updatedAt: serverTimestamp() });
 export const setOnepointPinned = (id, pinned) =>
   updateDoc(doc(db, 'onepoint', id), { pinned: !!pinned, updatedAt: serverTimestamp() });
 export const deleteOnepoint = (id) => deleteDoc(doc(db, 'onepoint', id));

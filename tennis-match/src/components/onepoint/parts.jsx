@@ -14,6 +14,7 @@ import { Icon } from '../Icon';
 import { C, R } from '../../lib/theme';
 import {
   thumbUrl, videoIdOf, catOf, levelLabel, highlightParts, a11yLabel, CATEGORIES, CATEGORY_ICON,
+  sourceLabel, ONEPOINT_NOTICE,
 } from '../../lib/onepoint';
 
 export const PAD = 16;
@@ -72,6 +73,14 @@ export function VideoThumb({ v, width, height, radius = 12, watched }) {
           <Text allowFontScaling={false} style={{ color: C.ink, fontSize: 12, fontWeight: '800' }}>추천</Text>
         </View>
       )}
+      {!!v.hidden && (
+        <View style={{
+          position: 'absolute', top: 6, right: 6, height: 24, paddingHorizontal: 8,
+          borderRadius: 6, backgroundColor: C.danger, justifyContent: 'center',
+        }}>
+          <Text allowFontScaling={false} style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>비공개</Text>
+        </View>
+      )}
       {watched && (
         <View style={{
           position: 'absolute', left: 6, bottom: 6, height: 24, paddingHorizontal: 8,
@@ -111,6 +120,28 @@ function Marked({ text, q, style, numberOfLines }) {
   );
 }
 
+/* ---------------- 출처 (저작권 표기) ----------------
+   카드·줄·재생 화면 어디서나 제목 바로 아래 같은 모양으로. 채널명은 유튜브 원본(useYtMeta). */
+export function SourceLine({ channel, style }) {
+  return (
+    <Text numberOfLines={1} maxFontSizeMultiplier={MAXF}
+      style={[{ marginTop: 2, fontSize: 13, fontWeight: '600', color: C.sub }, style]}>
+      {sourceLabel(channel)}
+    </Text>
+  );
+}
+
+/** 원포인트 첫 화면 맨 아래 고지 */
+export function SourceNotice() {
+  return (
+    <View style={{ marginHorizontal: PAD, marginTop: 24, padding: PAD, borderRadius: 12, backgroundColor: C.fill }}>
+      <Text maxFontSizeMultiplier={MAXF} style={{ fontSize: 13, fontWeight: '500', color: C.sub, lineHeight: 20 }}>
+        {ONEPOINT_NOTICE}
+      </Text>
+    </View>
+  );
+}
+
 /* ---------------- 선반 카드 (세로: 썸네일 → 제목 → 메타) ---------------- */
 export function VideoCard({ v, width, watched, showCategory = true, onPress, onLongPress }) {
   const h = Math.round((width * 9) / 16);
@@ -125,6 +156,7 @@ export function VideoCard({ v, width, watched, showCategory = true, onPress, onL
         marginTop: 8, fontSize: 16, fontWeight: '700', lineHeight: 22,
         color: watched ? C.sub : C.text,
       }}>{v.title}</Text>
+      <SourceLine channel={v.channel} />
       {!!meta && (
         <Text numberOfLines={1} maxFontSizeMultiplier={MAXF} style={{ marginTop: 2, fontSize: 13, fontWeight: '600', color: C.sub }}>
           {meta}
@@ -150,6 +182,7 @@ export function VideoRow({ v, watched, q = '', showCategory = true, onPress, onL
         <Marked text={v.title} q={q} numberOfLines={2} style={{
           fontSize: 16, fontWeight: '700', lineHeight: 22, color: watched ? C.sub : C.text,
         }} />
+        <SourceLine channel={v.channel} />
         {(showCategory || !!level || !!v.coachName) && (
           <View style={{ flexDirection: 'row', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
             {showCategory && <MetaBadge>{catOf(v)}</MetaBadge>}

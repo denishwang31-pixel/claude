@@ -1,8 +1,11 @@
 /* ============================================================
    원포인트 — 운영진 영상 등록·수정 시트
 
-   유튜브 주소를 붙여 넣으면 바로 확인하고, oEmbed 로 제목을 채워 준다
+   유튜브 주소를 붙여 넣으면 바로 확인하고, oEmbed 로 원본 제목·채널을 보여 준다
    (API 키 없이 된다). 운영진이 할 일은 영역 하나 고르는 것뿐이다.
+
+   ⚠️ 2026-12-16 부터 제목은 **적지도, 고치지도 않는다** — 원본 제목을 그대로 쓰고
+      저장하지 않는다(저작권 표기, onepoint.js). 여기서는 확인용으로 보여 주기만 한다.
 
    ⚠️ oEmbed 가 401/404 를 주면 "앱 안에서 안 될 수 있다"고 알리되
       등록은 막지 않는다 — 그래도 유튜브로는 열린다.
@@ -20,11 +23,11 @@ import { Icon } from '../Icon';
 import { VideoThumb } from './parts';
 import { C } from '../../lib/theme';
 import {
-  CATEGORIES, LEVELS, catOf, checkDraft, tipDoc, oembedUrl,
+  CATEGORIES, LEVELS, catOf, checkDraft, tipDoc, oembedUrl, sourceLabel,
 } from '../../lib/onepoint';
 
 const MAXF = 1.3;
-const BLANK = { url: '', title: '', category: '', level: '', note: '', pinned: false };
+const BLANK = { url: '', category: '', level: '', note: '', pinned: false };
 
 const Label = ({ children }) => (
   <Text maxFontSizeMultiplier={MAXF} style={{ fontSize: 15, fontWeight: '800', color: C.text, marginTop: 20, marginBottom: 8 }}>{children}</Text>
@@ -52,7 +55,7 @@ export function VideoAddSheet({ visible, editing, initialCategory, videos, onSub
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [f, setF] = useState(BLANK);
-  const [titleTouched, setTitleTouched] = useState(false);
+  const [orig, setOrig] = useState(null);       // oEmbed 원본 { title, channel } — 보여 주기만
   const [embed, setEmbed] = useState('idle');   // idle | loading | ok | blocked
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
@@ -63,10 +66,10 @@ export function VideoAddSheet({ visible, editing, initialCategory, videos, onSub
   useEffect(() => {
     if (!visible) return;
     setF(editing ? {
-      url: editing.url || '', title: editing.title || '', category: catOf(editing),
+      url: editing.url || '', category: catOf(editing),
       level: editing.level || '', note: editing.note || '', pinned: !!editing.pinned,
     } : { ...BLANK, category: initialCategory || '' });
-    setTitleTouched(!!editing);
+    setOrig(editing ? { title: editing.title || '', channel: editing.channel || '' } : null);
     setEmbed('idle');
     setErr('');
     setSaving(false);
@@ -81,6 +84,7 @@ export function VideoAddSheet({ visible, editing, initialCategory, videos, onSub
     if (!visible || !chk.videoId) { setEmbed('idle'); return undefined; }
     const url = f.url.trim();
     if (url === lastFetched.current) { setEmbed(lastStatus.current); return undefined; }
+    setOrig(null);
     let dead = false;
     setEmbed('loading');
     const t = setTimeout(async () => {
@@ -97,13 +101,13 @@ export function VideoAddSheet({ visible, editing, initialCategory, videos, onSub
         if (dead) return;
         lastFetched.current = url; lastStatus.current = 'ok';
         setEmbed('ok');
-        if (j && j.title) setF((p) => (titleTouched && p.title.trim() ? p : { ...p, title: String(j.title).slice(0, 80) }));
+        setOrig({ title: String((j && j.title) || ''), channel: String((j && j.author_name) || '') });
       } catch (e) {
         if (!dead) setEmbed('idle');   // 인터넷 문제 — 제목만 못 채운다
       }
     }, 350);
     return () => { dead = true; clearTimeout(t); };
-  }, [visible, chk.videoId, f.url, titleTouched]);
+  }, [visible, chk.videoId, f.url]);
 
   const set = (k) => (val) => setF((p) => ({ ...p, [k]: val }));
 
@@ -167,21 +171,28 @@ export function VideoAddSheet({ visible, editing, initialCategory, videos, onSub
                     flex: 1, fontSize: 13, fontWeight: '800', lineHeight: 19,
                     color: embed === 'blocked' ? C.warn : embed === 'ok' ? C.green : C.sub,
                   }}>
-                    {embed === 'loading' ? '제목을 불러오는 중…'
-                      : embed === 'ok' ? '불러왔어요 · 제목은 고칠 수 있어요'
+                    {embed === 'loading' ? '원본 정보를 불러오는 중…'
+                      : embed === 'ok' ? '확인했어요 · 제목과 채널은 원본 그대로 보여요'
                         : embed === 'blocked' ? '앱 안에서 재생이 안 되는 영상일 수 있어요. 그래도 등록하면 유튜브로 열려요.'
-                          : '제목을 직접 적어 주세요'}
+                          : '원본 정보를 아직 못 받았어요 (인터넷 확인)'}
                   </Text>
                 </View>
               )}
 
-              <Label>제목</Label>
-              <Field
-                value={f.title}
-                onChangeText={(val) => { setTitleTouched(true); set('title')(val); }}
-                placeholder="예: 포핸드 스윙 궤도 교정"
-                maxLength={80}
-              />
+              <Label>제목 · 채널 (원본 그대로)</Label>
+              <View style={{ borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.fill, padding: 14 }}>
+                <Text maxFontSizeMultiplier={MAXF} style={{ fontSize: 15, fontWeight: '700', color: orig?.title ? C.text : C.faint }}>
+                  {orig?.title || '주소를 넣으면 유튜브 원본 제목이 보여요'}
+                </Text>
+                {!!orig?.channel && (
+                  <Text maxFontSizeMultiplier={MAXF} style={{ marginTop: 4, fontSize: 13, fontWeight: '600', color: C.sub }}>
+                    {sourceLabel(orig.channel)}
+                  </Text>
+                )}
+                <Text maxFontSizeMultiplier={MAXF} style={{ marginTop: 6, fontSize: 12, fontWeight: '500', color: C.sub }}>
+                  저작권 보호를 위해 제목은 고치거나 저장하지 않고 원본을 그대로 보여 줍니다
+                </Text>
+              </View>
 
               <Label>영역</Label>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

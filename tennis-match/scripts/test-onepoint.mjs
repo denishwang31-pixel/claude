@@ -4,7 +4,9 @@ import {
   buildShelves, searchVideos, highlightParts, addRecent, suggestionsFor, nextInCategory,
   checkDraft, tipDoc, levelLabel, categoryCounts, inCategory, a11yLabel, oembedUrl,
   canManage, canPin, canUpload, legacyMoves, CATEGORY_ICON,
+  sourceLabel, ONEPOINT_NOTICE, detailNotice, takedownMailto, withMeta, isVertical, playerBox, visibleTo, canHide,
 } from '../src/lib/onepoint.js';
+import { contactEmail, TERMS } from '../src/lib/legalText.js';
 import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0;
@@ -160,8 +162,8 @@ console.log('[등록 검사]');
   seq = 0;
   const vids = [V({ category: '포핸드' })];
   const base = { url: 'https://youtu.be/AAAAAAAAAAA', title: '제목', category: '서브' };
-  eq(checkDraft(base, vids).ok, true, '올바른 주소 + 제목 + 영역');
-  eq(checkDraft({ ...base, title: '  ' }, vids).ok, false, '제목 없음');
+  eq(checkDraft(base, vids).ok, true, '올바른 주소 + 영역');
+  eq(checkDraft({ ...base, title: '  ' }, vids).ok, true, '제목은 안 적어도 된다(원본 제목을 씀)');
   eq(checkDraft({ ...base, category: '' }, vids).ok, false, '영역 없음');
   eq(checkDraft({ ...base, url: 'https://naver.com' }, vids).urlError, true, '주소 틀림');
   eq(checkDraft({ ...base, url: '' }, vids).urlError, false, '빈 주소는 오류 표시 안 함');
@@ -169,7 +171,7 @@ console.log('[등록 검사]');
   eq([dup.ok, dup.dup && dup.dup.id], [false, 'v1'], '같은 영상은 막음(주소 모양이 달라도)');
   eq(checkDraft({ ...base, url: `https://youtu.be/${ID}` }, vids, 'v1').ok, true, '수정 중인 자기 자신은 중복 아님');
   const d = tipDoc({ ...base, title: ' 제목 ', note: ' 3분부터 ', level: '', pinned: 0 }, 'AAAAAAAAAAA');
-  eq(d, { title: '제목', category: '서브', url: 'https://youtu.be/AAAAAAAAAAA', note: '3분부터', videoId: 'AAAAAAAAAAA', pinned: false }, '빈 수준은 적지 않음');
+  eq(d, { category: '서브', url: 'https://youtu.be/AAAAAAAAAAA', note: '3분부터', videoId: 'AAAAAAAAAAA', pinned: false }, '빈 수준은 적지 않음 · 제목은 저장하지 않음');
   eq(tipDoc({ ...base, level: 'advanced' }, 'x').level, 'advanced', '수준 저장');
   eq(tipDoc({ ...base, level: 'pro' }, 'x').level, undefined, '모르는 수준은 버림');
 }
@@ -245,6 +247,55 @@ console.log('[용품·코치는 앱 관리자에게만 — 출시 전 정리]');
   ok(!/onGoCoach\?\.\(\)/.test(op), '코치 줄은 다리가 있을 때만 그린다');
   ok((op.match(/\{!!onGoCoach && <CoachLine/g) || []).length === 2, '영역 목록 두 곳 모두');
   ok(/onGoCoach=\{onGoCoach \?/.test(op), '영상 재생 화면의 [코치 보기]도 숨긴다');
+}
+
+console.log('[저작권 표기 · 원본 정보 · 비공개 (2026-12-16)]');
+{
+  const rd = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  eq(sourceLabel('지스타테니스'), '출처: 지스타테니스 (YouTube)', '출처 표기 모양');
+  eq(sourceLabel(''), '출처: YouTube', '채널명을 못 받았을 때');
+  ok(ONEPOINT_NOTICE.includes('YouTube 공식 플레이어(API)') && ONEPOINT_NOTICE.includes('즉시 비공개 처리'), '첫 화면 고지 문구');
+  eq(detailNotice('A채널'), '출처: A채널 (YouTube) · 본 영상은 YouTube 공식 플레이어로 제공되며, 모든 권리는 원저작자에게 있습니다.', '재생 화면 고지 문구');
+  const mail = takedownMailto('a@b.c', { url: `https://youtu.be/${ID}` }, 'A채널');
+  ok(mail.startsWith('mailto:a@b.c?subject=') && decodeURIComponent(mail).includes(ID), '게시 중단 요청 메일에 영상 아이디');
+  eq(takedownMailto(null, { url: 'x' }), null, '연락처가 없으면 버튼 없음');
+  ok(!!contactEmail(), '약관 문의 이메일을 읽는다');
+  ok(/제8조의2 \(외부 콘텐츠의 연결\)/.test(TERMS) && /복제하거나\s+서버에 저장하지 않으며/.test(TERMS), '이용약관에 외부 콘텐츠 조항');
+
+  const old = { id: 'o', title: '예전에 적은 제목', url: `https://youtu.be/${ID}`, category: '서브' };
+  eq(withMeta(old, { title: '원본 제목', channel: 'A채널' }).title, '원본 제목', '원본 제목이 있으면 그것을 쓴다');
+  eq(withMeta(old, null).title, '예전에 적은 제목', '원본을 못 받으면 예전 제목');
+  eq(withMeta({ id: 'n', url: `https://youtu.be/${ID}` }, null).title, 'YouTube 영상', '둘 다 없으면 기본 글자');
+  eq(withMeta(old, { title: 't', channel: 'A채널' }).channel, 'A채널', '채널명');
+
+  eq(isVertical({ url: `https://youtube.com/shorts/${ID}` }, null), true, '쇼츠 주소는 세로');
+  eq(isVertical({ url: `https://youtu.be/${ID}` }, { width: 113, height: 200 }), true, 'oEmbed 세로 크기');
+  eq(isVertical({ url: `https://youtu.be/${ID}` }, { width: 200, height: 113 }), false, '가로 영상');
+  eq(playerBox(390, 844, false), { width: 390, height: 219 }, '가로 16:9');
+  const vb = playerBox(390, 844, true);
+  ok(Math.abs(vb.width / vb.height - 9 / 16) < 0.01 && vb.width <= 390 && vb.height <= 844 * 0.62 + 1, '세로 9:16 · 화면 안에 들어감');
+
+  const list = [{ id: 'a' }, { id: 'b', hidden: true }];
+  eq(visibleTo(list, false).map((v) => v.id), ['a'], '회원에게 비공개 영상은 안 보인다');
+  eq(visibleTo(list, true).map((v) => v.id), ['a', 'b'], '앱 관리자는 비공개도 본다(표시와 함께)');
+  eq([canHide({ isAppAdmin: true }), canHide({ isAppAdmin: false, isCoach: true })], [true, false], '비공개 처리는 앱 관리자만');
+
+  const pl = rd('src/components/onepoint/YouTubePlayer.jsx');
+  ok(!/modestbranding/.test(pl.replace(/\/\*[\s\S]*?\*\//g, '')), '유튜브 로고를 줄이는 옵션을 쓰지 않는다');
+  ok(/iframe_api/.test(pl), '공식 IFrame 플레이어');
+  const pm = rd('src/components/onepoint/PlayerModal.jsx');
+  ok(/유튜브에서 열기/.test(pm), '유튜브로 이동 버튼 유지');
+  ok(/label=\{saved \? '저장됨' : '저장'\}/.test(pm) && !/🔖/.test(pm), '저장 버튼은 그림 + 글자');
+  ok(/<SourceLine channel=\{v\.channel\}/.test(pm) && /게시 중단 요청/.test(pm), '재생 화면 출처·고지·게시 중단');
+  ok(/allowRotation\(\)/.test(pm) && /lockPortrait\(\)/.test(pm), '재생 화면에서만 회전 허용');
+  const parts = rd('src/components/onepoint/parts.jsx');
+  ok((parts.match(/<SourceLine channel=\{v\.channel\} \/>/g) || []).length === 2, '카드·줄 모두 출처 표기');
+  const fsrc = rd('src/lib/firestore.js');
+  ok(/title: deleteField\(\)/.test(fsrc), '수정하면 예전에 적은 제목을 지운다');
+  const ori = rd('src/lib/orientation.js');
+  ok(/try \{[\s\S]*require\('expo-screen-orientation'\)[\s\S]*\} catch/.test(ori), '회전 모듈이 없는 예전 빌드에서도 죽지 않는다');
+  const appj = JSON.parse(rd('app.json')).expo;
+  ok(appj.orientation === 'default' && appj.plugins.some((p) => Array.isArray(p) && p[0] === 'expo-screen-orientation'), 'app.json 회전 허용 + 시작 시 세로');
 }
 
 console.log(`\n원포인트 테스트: ${pass} 통과 / ${fail} 실패`);

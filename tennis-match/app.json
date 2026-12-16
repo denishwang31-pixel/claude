@@ -11,7 +11,7 @@
       "android",
       "ios"
     ],
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "backgroundColor": "#fafaf9",
@@ -37,7 +37,8 @@
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "requireFullScreen": true
     },
     "plugins": [
       "expo-router",
@@ -49,7 +50,13 @@
         }
       ],
       "./plugins/withBrowserQueries",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "PORTRAIT_UP"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

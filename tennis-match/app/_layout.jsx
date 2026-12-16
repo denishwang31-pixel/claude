@@ -17,6 +17,7 @@ import { subAuth, getMySession } from '../src/lib/auth';
 import { needsEmailVerify } from '../src/lib/verify';
 import { checkAppAdmin } from '../src/lib/firestore';
 import { C } from '../src/lib/theme';
+import { lockPortrait } from '../src/lib/orientation';
 import { handleLateSocialUrl, checkPendingSocial } from '../src/lib/socialSignIn';
 import {
   reportCrash, installCrashHandler, setCrashPath, checkLastRun, markCleanExit, markRunning, startStallWatch, breadcrumb, recentCrumbs,
@@ -124,6 +125,9 @@ export default function RootLayout() {
   const [onboardingIntent, setOnboardingIntent] = useState(false);
   const router = useRouter();
   const segments = useSegments();
+
+  /* 앱은 세로 고정 — 원포인트 재생 화면만 가로를 허용한다(src/lib/orientation.js) */
+  useEffect(() => { lockPortrait(); }, []);
 
   /* 화면 밖에서 난 치명적 오류도 한 번 기록(src/lib/crashReport.js) · 지금 화면 경로를 기록에 붙인다 */
   useEffect(() => {
