@@ -13,7 +13,7 @@ import {
   sendPasswordResetEmail,
   sendEmailVerification,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp, arrayUnion } from 'firebase/firestore';
 import { auth, db } from '../../firebaseConfig';
 
 /** 인증 상태 구독 → uid 반환(없으면 null) */
@@ -163,9 +163,46 @@ export async function getMyProfile(uid) {
 export async function linkUserToClub(uid, clubId, profile) {
   await setDoc(
     doc(db, 'users', uid),
-    { clubId, ...profile, pendingClubId: null, skippedOnboarding: false, createdAt: serverTimestamp() },
+    {
+      clubId, ...profile, pendingClubId: null, skippedOnboarding: false, createdAt: serverTimestamp(),
+      clubHistory: arrayUnion(clubId),   // 들어간 클럽 기록 — 나가기·계정 삭제 때 정리할 곳(clubLeave.js)
+    },
     { merge: true },
   );
+}
+
+/** 지금 클럽을 기록에 남긴다 — 2026-12-21 전에 가입한 사람도 앱을 켜면 채워진다 */
+export async function rememberClub(uid, clubId) {
+  if (!uid || !clubId) return;
+  await setDoc(doc(db, 'users', uid), { clubHistory: arrayUnion(clubId) }, { merge: true });
+}
+
+/** 들어간 클럽 기록(없으면 지금 클럽만) */
+export async function getClubHistory(uid) {
+  const snap = await getDoc(doc(db, 'users', uid));
+  const d = snap.exists() ? snap.data() : {};
+  return [...new Set([...(Array.isArray(d.clubHistory) ? d.clubHistory : []), d.clubId].filter(Boolean))];
+}
+
+/**
+ * 다른 클럽으로 옮긴다 — 새 클럽 가입·생성을 **마친 뒤** 부른다(2026-12-21).
+ * users 문서를 새 클럽으로 바꾸고, 이전 클럽에서는 정식으로 나간다(회장 승계 + 회원 문서 비우기).
+ * 이전 클럽 정리가 실패해도 가입은 그대로 둔다 — 기록(clubHistory)에 남아 계정 삭제 때 다시 정리된다.
+ * @returns {{ left: string|null, leaveError: string|null }}
+ */
+export async function moveToClub(uid, clubId, profile) {
+  let prev = null;
+  try { prev = (await getDoc(doc(db, 'users', uid))).data()?.clubId || null; } catch (e) { prev = null; }
+  await linkUserToClub(uid, clubId, profile);
+  if (!prev || prev === clubId) return { left: null, leaveError: null };
+  try {
+    /* 순환 import 를 피하려고 여기서 불러온다(clubLeave → firestore) */
+    const { retireFromClub } = await import('./clubLeave');
+    await retireFromClub(prev, uid);
+    return { left: prev, leaveError: null };
+  } catch (e) {
+    return { left: null, leaveError: e?.message || String(e) };
+  }
 }
 
 /** 내 프로필을 고치면 users/{uid} 의 이름·성별도 맞춘다(게스트 신청·클럽 없이 둘러볼 때 쓰는 값) */

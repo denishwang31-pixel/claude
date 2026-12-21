@@ -319,7 +319,7 @@ console.log('[클럽에 들어간 뒤 세션을 갱신하는지 검사]');
 {
   const rel = 'app/onboarding.jsx';
   const src = readFileSync(resolve(ROOT, rel), 'utf8');
-  const links = (src.match(/linkUserToClub\(/g) || []).length;
+  const links = (src.match(/(?:linkUserToClub|moveToClub)\(/g) || []).length;   // 2026-12-21: moveToClub = linkUserToClub + 이전 클럽 정리
   const switches = (src.match(/switchClub\(/g) || []).length;
   ok(links > 0, `${rel}: 클럽에 넣는 곳이 있다 (${links}곳)`);
   ok(switches >= links,

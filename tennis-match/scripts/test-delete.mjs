@@ -323,5 +323,42 @@ console.log('[개인정보처리방침 — 로그인 계정 정보 국외 이전
     '받는 자 연락처: 공식 문의처(Firebase 개인정보 문의 페이지 · Expo 문의 양식)');
 }
 
+console.log('\n[다른 클럽으로 옮기기 · 남은 클럽 정리 (2026-12-21)]');
+{
+  const { alreadyLeft, leavePatch, otherClubs, successionPlan: sp } = await import('../src/lib/accountDelete.js');
+  const rd = (f) => readFileSync(resolve(ROOT, f), 'utf8');
+  eq(otherClubs(['a', 'b', 'a', null, 'c'], 'b'), ['a', 'c'], '정리할 다른 클럽 — 지금 클럽 빼고 겹침 없이');
+  eq(otherClubs(undefined, 'x'), [], '기록이 없으면 없음');
+  ok(alreadyLeft({ deleted: true }) && alreadyLeft({ status: '탈퇴' }) && alreadyLeft(null) && !alreadyLeft({ status: '활동' }), '이미 나간 회원 문서는 건너뛴다');
+  const p1 = leavePatch({ name: '김', gender: '남', grade: 'A', phone: '010', role: '회장', roles: ['회장'] }, 'T');
+  eq([p1.name, p1.gender, p1.grade, p1.role, p1.status, p1.deleted, p1.phone], ['김', '남', 'A', ROLES.MEMBER, '탈퇴', true, undefined], '나갈 때: 이름만 남기고 역할 내림 · 연락처는 WIPE 로 지움');
+  /* 회장이 옮겨 가도 이전 클럽 회장이 비지 않는다 — 계정 삭제와 같은 승계 */
+  const plan = sp('me', [
+    { id: 'me', role: '회장', roles: ['회장'] },
+    { id: 's1', role: '운영진', roles: ['운영진'] },
+    { id: 'm1', role: '회원' },
+  ]);
+  eq([plan.needed, plan.promote], [true, ['s1']], '유일한 회장이 옮기면 운영진이 회장을 이어받는다');
+
+  const leave = rd('src/lib/clubLeave.js');
+  ok(/retireFromClub/.test(leave) && /promoteToPresidents/.test(leave) && /wipeMember/.test(leave), '나가기 = 승계 + 회원 문서 비우기');
+  ok(/ownerId === uid/.test(leave), '클럽 소유자는 내가 소유자일 때만 넘긴다');
+  ok(!/deleteDoc/.test(leave), '회원 문서를 지우지 않는다(지난 기록 이름 보존)');
+  const authSrc = rd('src/lib/auth.js');
+  ok(/clubHistory: arrayUnion\(clubId\)/.test(authSrc), '들어간 클럽을 계정에 기록');
+  ok(/export async function moveToClub/.test(authSrc) && /await linkUserToClub\(uid, clubId, profile\);\s*if \(!prev \|\| prev === clubId\)/.test(authSrc), '새 클럽 연결을 마친 뒤에만 이전 클럽에서 나간다');
+  const onb = rd('app/onboarding.jsx') + rd('app/join.jsx');
+  ok(!/linkUserToClub\(/.test(onb) && (onb.match(/moveToClub\(/g) || []).length === 5, '가입·생성 5곳 모두 moveToClub');
+  const del = rd('src/components/DeleteAccountScreen.jsx');
+  ok(/for \(const cid of others\)/.test(del) && /retireFromClub\(cid, me\)/.test(del), '계정 삭제 때 예전에 들어간 다른 클럽도 정리');
+  ok(del.indexOf('for (const cid of others)') < del.indexOf('await deleteUserDoc(me)'), '다른 클럽 정리는 계정 문서를 지우기 전에');
+  const lay = rd('app/_layout.jsx');
+  ok(/rememberClub\(uid, s\.clubId\)/.test(lay), '앱을 켤 때 지금 클럽을 기록(예전 가입자도 채워짐)');
+  const more = rd('app/(tabs)/more.jsx');
+  ok(/leaveNote\(\)/.test(more) && /에서는 나가게 됩니다/.test(more), '옮기기 전에 나가게 된다고 알린다');
+  const admin = rd('scripts/app-admin.cjs');
+  ok(/clubHistory: FieldValue\.arrayUnion/.test(admin) && !/\.delete\(\)[^;]*clubHistory/.test(admin), '관리자 club-history 는 더하기만');
+}
+
 console.log(`\n계정 삭제 테스트: ${pass} 통과 / ${fail} 실패`);
 if (fail) process.exit(1);

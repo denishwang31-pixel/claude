@@ -49,6 +49,7 @@ import { GradeAssign } from '../../src/components/GradeAssignScreen';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { Card, SectionTitle, Chip, Btn, ListRow, Badge } from '../../src/components/ui';
 import { C, F } from '../../src/lib/theme';
+import { successionPlan, successionText } from '../../src/lib/accountDelete';
 
 /* 어디서 들어왔는지(from) → 뒤로가기가 갈 곳.
    진입점을 새로 만들 때 여기에 한 줄만 추가하면 된다. */
@@ -389,10 +390,22 @@ export default function More() {
     }
   };
 
+  /* 다른 클럽으로 옮기면 지금 클럽에서는 정식으로 나간다(2026-12-21, src/lib/clubLeave.js).
+     실제로 나가는 것은 새 클럽 가입·생성을 마친 뒤 — 중간에 그만두면 지금 클럽은 그대로다.
+     회장이면 누가 이어받는지 미리 보여 준다(계정 삭제와 같은 규칙). */
+  const leaveNote = () => {
+    const name = club?.name || '지금 클럽';
+    const plan = successionPlan(me, members);
+    const nameOf = (id) => members.find((m) => m.id === id)?.name || '';
+    const succ = successionText(plan, nameOf).replace('나가시면', '옮기시면');
+    return `한 계정은 한 클럽에만 속합니다. 다른 클럽에 들어가거나 새로 만들면 「${name}」에서는 나가게 됩니다.`
+      + `${succ ? `\n\n${succ}` : ''}`
+      + '\n\n지난 대진표·회비 기록의 이름은 남고, 연락처·알림은 지워집니다. 나중에 초대코드로 다시 들어올 수 있습니다.';
+  };
   const newClub = () => {
     Alert.alert(
       '새 클럽 만들기',
-      '새로운 클럽을 만들면 그 클럽의 회장이 됩니다.\n지금 클럽의 데이터는 그대로 남아 있고, 나중에 초대코드로 다시 참여할 수 있습니다.',
+      `새로운 클럽을 만들면 그 클럽의 회장이 됩니다.\n\n${leaveNote()}`,
       [
         { text: '취소', style: 'cancel' },
         { text: '계속', onPress: () => { openOnboarding?.(); router.push('/onboarding?mode=create'); } },
@@ -400,7 +413,14 @@ export default function More() {
     );
   };
 
-  const findClub = () => { openOnboarding?.(); resetOnboarding?.(); router.push('/onboarding'); };
+  const findClub = () => {
+    const go = () => { openOnboarding?.(); resetOnboarding?.(); router.push('/onboarding'); };
+    if (!clubId) { go(); return; }   // 클럽이 없으면 나갈 곳도 없다
+    Alert.alert('다른 클럽 찾기', leaveNote(), [
+      { text: '취소', style: 'cancel' },
+      { text: '계속', onPress: go },
+    ]);
+  };
 
   /* ---------- 클럽에 아직 속하지 않은 상태(둘러보기) ---------- */
   if (!clubId) {

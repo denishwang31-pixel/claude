@@ -7,7 +7,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup,
-  getDocs, query, where, deleteField,
+  getDocs, query, where, deleteField, arrayUnion,
 } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
@@ -1444,10 +1444,63 @@ console.log('\n[엑셀 작업 링크 일감]');
   await T('앱은 일감을 고치지 못한다(서버만)', assertFails(updateDoc(doc(staffDb, 'clubs', CLUB, 'importJobs', 'j1'), { status: 'uploaded' })));
 }
 
-await env.cleanup();
 if (failures.length) {
   console.log('\n실패한 검사 —');
   failures.forEach((f) => console.log('  ✗', f));
 }
+console.log('\n[클럽에서 나가기·다시 들어오기 (2026-12-21)]');
+{
+  /* 다른 클럽(club7)을 따로 둔다 — 위 검사들의 club1 회원 상태를 건드리지 않게 */
+  const C7 = 'club7';
+  await seed(async (db) => {
+    await setDoc(doc(db, 'clubs', C7), { name: '옮길클럽', ownerId: 'pres7' });
+    await setDoc(doc(db, 'inviteCodes', 'SEVEN7'), { clubId: C7, clubName: '옮길클럽' });
+    await setDoc(doc(db, 'clubs', C7, 'members', 'pres7'), { name: '회장7', gender: 'M', grade: 'A', role: '회장', roles: ['회장'], status: '활동' });
+    await setDoc(doc(db, 'clubs', C7, 'members', 'staff7'), { name: '운영7', gender: 'F', grade: 'B', role: '운영진', roles: ['운영진'], status: '활동', phone: '010-0000-0000', pushToken: 'tok' });
+    await setDoc(doc(db, 'clubs', C7, 'members', 'mem7'), { name: '회원7', gender: 'M', grade: 'C', role: '회원', status: '활동', pushToken: 'tok2' });
+  });
+  const pres7 = env.authenticatedContext('pres7').firestore();
+  const staff7 = env.authenticatedContext('staff7').firestore();
+  const mem7 = env.authenticatedContext('mem7').firestore();
+  const LEAVE = { role: '회원', roles: ['회원'], status: '탈퇴', deleted: true, deletedAt: 'T', pushToken: deleteField() };
+
+  await T('일반 회원이 스스로 나가기(회원 문서 비우기) 허용',
+    assertSucceeds(updateDoc(doc(mem7, 'clubs', C7, 'members', 'mem7'), LEAVE)));
+  await T('나간 뒤에는 클럽 문서를 못 읽는다',
+    assertFails(getDoc(doc(mem7, 'clubs', C7))));
+  await T('나간 뒤에는 회원 목록을 못 읽는다',
+    assertFails(getDocs(collection(mem7, 'clubs', C7, 'members'))));
+  await T('나간 사람이 스스로 회장으로 되살리기 거부',
+    assertFails(updateDoc(doc(mem7, 'clubs', C7, 'members', 'mem7'), { deleted: false, status: '활동', role: '회장', roles: ['회장'] })));
+  await T('나간 사람이 초대코드 없이 되돌아오기 거부',
+    assertFails(setDoc(doc(mem7, 'clubs', C7, 'members', 'mem7'), { name: '회원7', role: '회원', status: '활동' })));
+  await T('나간 사람이 초대코드로 다시 들어오기 허용',
+    assertSucceeds(setDoc(doc(mem7, 'clubs', C7, 'members', 'mem7'), { name: '회원7', gender: 'M', role: '회원', status: '활동', joinCode: 'SEVEN7' })));
+  await T('다시 들어온 뒤에는 클럽을 읽는다',
+    assertSucceeds(getDoc(doc(mem7, 'clubs', C7))));
+
+  await T('운영진이 스스로 나가며 역할을 회원으로 내리기 허용',
+    assertSucceeds(updateDoc(doc(staff7, 'clubs', C7, 'members', 'staff7'), { ...LEAVE, phone: deleteField() })));
+  await T('나가는 척하며 등급 바꾸기 거부',
+    assertFails(updateDoc(doc(mem7, 'clubs', C7, 'members', 'mem7'), { ...LEAVE, grade: 'A' })));
+  await T('나가는 척하며 회장으로 올리기 거부',
+    assertFails(updateDoc(doc(mem7, 'clubs', C7, 'members', 'mem7'), { ...LEAVE, role: '회장', roles: ['회장'] })));
+
+  /* 회장이 옮겨 갈 때 — 먼저 남은 사람을 회장으로 올리고 소유자를 넘긴 뒤, 자기 문서를 비운다 */
+  await seed((db) => updateDoc(doc(db, 'clubs', C7, 'members', 'staff7'), { role: '운영진', roles: ['운영진'], status: '활동', deleted: false }));
+  await T('회장이 나가기 전 운영진을 회장으로 승계 허용',
+    assertSucceeds(updateDoc(doc(pres7, 'clubs', C7, 'members', 'staff7'), { role: '회장', roles: arrayUnion('회장') })));
+  await T('회장이 클럽 소유자를 승계자에게 넘기기 허용',
+    assertSucceeds(updateDoc(doc(pres7, 'clubs', C7), { ownerId: 'staff7' })));
+  await T('회장이 스스로 나가기(회원 문서 비우기) 허용',
+    assertSucceeds(updateDoc(doc(pres7, 'clubs', C7, 'members', 'pres7'), LEAVE)));
+  await T('나간 전 회장은 클럽을 못 고친다',
+    assertFails(updateDoc(doc(pres7, 'clubs', C7), { name: '바꿈' })));
+  await T('새 회장(승계자)은 클럽을 고친다',
+    assertSucceeds(updateDoc(doc(staff7, 'clubs', C7), { name: '옮길클럽2' })));
+}
+
+await env.cleanup();
+
 console.log(`\n규칙 테스트: ${pass} 통과 / ${fail} 실패`);
 process.exit(fail ? 1 : 0);

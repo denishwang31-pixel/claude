@@ -11,7 +11,7 @@ import { View, Text, ActivityIndicator, Pressable, Alert } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useApp } from './_layout';
 import { findClubByInviteCode, joinClubWithCode } from '../src/lib/firestore';
-import { linkUserToClub, getMySession } from '../src/lib/auth';
+import { moveToClub, getMySession } from '../src/lib/auth';
 import { useBackHandler } from '../src/hooks/useBackHandler';
 import { Card, Btn, Field, Chip } from '../src/components/ui';
 import { Label } from '../src/components/pickers';
@@ -63,7 +63,7 @@ export default function Join() {
     try {
       const profile = { name: name.trim(), gender, grade: '' };
       await joinClubWithCode(club.clubId, uid, profile, code);
-      await linkUserToClub(uid, club.clubId, profile);
+      await moveToClub(uid, club.clubId, profile);
       switchClub?.(club.clubId);
       setState('done');
       router.replace('/(tabs)');

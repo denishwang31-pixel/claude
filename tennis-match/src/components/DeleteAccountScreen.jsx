@@ -14,12 +14,13 @@
      복구할 방법이 없다. 실수로 지운 사람이 나오면 해 줄 수 있는 것이
      아무것도 없다. 그래서 한 걸음 더 두었다.
    ============================================================ */
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { View, Text, TextInput, ScrollView, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
-  reauthenticate, deleteAuthUser, currentEmail, logout, sendReset,
+  reauthenticate, deleteAuthUser, currentEmail, logout, sendReset, getClubHistory,
 } from '../lib/auth';
+import { retireFromClub, otherClubs } from '../lib/clubLeave';
 import { signInWithGoogle, signInWithApple, signInWithSocialWeb } from '../lib/socialSignIn';
 import { unlinkSocial, revokeGoogle, revokeApple } from '../lib/socialUnlink';
 import { auth } from '../../firebaseConfig';
@@ -89,6 +90,14 @@ export function DeleteAccount({ clubId, me, members, flash }) {
   const ready = useMemo(() => deleteReady({ uid: me, members }), [me, members]);
   const plan = ready.plan;
   const planText = successionText(plan, nameOf);
+
+  /* 예전에 들어갔던 다른 클럽 — 거기 남은 회원 문서·회장 자리도 같이 정리한다(2026-12-21).
+     처리방침: "계정을 삭제하면 로그인 계정과 프로필, 연락처, 알림 정보를 지웁니다" */
+  const [others, setOthers] = useState([]);
+  useEffect(() => {
+    if (!me) return;
+    getClubHistory(me).then((h) => setOthers(otherClubs(h, clubId))).catch(() => setOthers([]));
+  }, [me, clubId]);
   const myDoc = members?.find((m) => m.id === me);
 
   const run = async () => {
@@ -119,6 +128,12 @@ export function DeleteAccount({ clubId, me, members, flash }) {
           await promoteToPresidents(clubId, plan.promote);
           await handOverClub(clubId, plan.promote[0]);
         }
+      }
+
+      /* 2-1) 예전에 들어갔던 다른 클럽 — 회장 승계 후 회원 문서를 비운다.
+              한 곳이 실패해도 나머지는 계속한다(이미 나간 곳은 건너뛴다) */
+      for (const cid of others) {
+        try { await retireFromClub(cid, me); } catch (e) { /* 계속 */ }
       }
 
       /* 3) 개인정보 삭제 — 회원 문서는 비우고, users 문서는 지운다 */
@@ -226,6 +241,14 @@ export function DeleteAccount({ clubId, me, members, flash }) {
             <Text style={{ fontSize: 12.5, color: C.warn, lineHeight: 19 }}>{planText}</Text>
           </Card>
         </>
+      )}
+      {others.length > 0 && (
+        <Card style={{ marginTop: 10, backgroundColor: C.warnBg }}>
+          <Text style={{ fontSize: 12.5, color: C.warn, lineHeight: 19 }}>
+            예전에 들어갔던 다른 클럽 {others.length}곳의 회원 정보도 같은 방식으로 정리합니다
+            (이름만 남기고 연락처·알림을 지우며, 회장이었다면 운영진이 이어받습니다).
+          </Text>
+        </Card>
       )}
 
       {!ready.ok && (

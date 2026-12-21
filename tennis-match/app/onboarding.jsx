@@ -26,7 +26,7 @@ import {
   checkClubPassword, subServiceStats, getMyMember,
 } from '../src/lib/firestore';
 import { seedClub } from '../src/lib/seed';
-import { linkUserToClub, markPendingClub, skipOnboarding, getMySession, logout } from '../src/lib/auth';
+import { moveToClub, markPendingClub, skipOnboarding, getMySession, logout } from '../src/lib/auth';
 import { JOIN_STATUS, BUSU_KEYS, APP_NAME } from '../src/lib/constants';
 import { DEFAULT_SETTINGS, roundsFromSettings } from '../src/lib/schedule';
 import { MonthField, Label } from '../src/components/pickers';
@@ -160,7 +160,7 @@ export default function Onboarding() {
     const unsub = subMyJoinRequest(pending.clubId, uid, async (req) => {
       if (!req) return;
       if (req.status === JOIN_STATUS.APPROVED) {
-        await linkUserToClub(uid, pending.clubId, buildProfile());
+        await moveToClub(uid, pending.clubId, buildProfile());
         switchClub(pending.clubId);
         router.replace('/(tabs)');
       } else if (req.status === JOIN_STATUS.REJECTED) {
@@ -225,7 +225,7 @@ export default function Onboarding() {
     try {
       const profile = buildProfile();
       await joinClubWithCode(club.id, uid, profile, club.code);
-      await linkUserToClub(uid, club.id, profile);
+      await moveToClub(uid, club.id, profile);
       switchClub(club.id);
       router.replace('/(tabs)');
     } catch (e) { setErr('가입에 실패했습니다. 코드를 확인하세요.'); }
@@ -246,7 +246,7 @@ export default function Onboarding() {
       }
       const profile = buildProfile();
       await joinClubWithCode(pwClub.id, uid, profile, '');
-      await linkUserToClub(uid, pwClub.id, profile);
+      await moveToClub(uid, pwClub.id, profile);
       switchClub(pwClub.id);
       router.replace('/(tabs)');
     } catch (e) {
@@ -295,7 +295,7 @@ export default function Onboarding() {
         { image: clubImage.trim(), joinPassword: joinPw.trim() },
       );
       await seedClub(clubId, withDemo);
-      await linkUserToClub(uid, clubId, profile);
+      await moveToClub(uid, clubId, profile);
       switchClub(clubId);
       router.replace('/(tabs)');
     } catch (e) { setErr('클럽 생성에 실패했습니다. 다시 시도하세요.'); }

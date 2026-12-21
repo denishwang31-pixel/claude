@@ -5,9 +5,13 @@ service cloud.firestore {
     /* ---------- 전역 헬퍼 ---------- */
     function signedIn() { return request.auth != null; }
 
+    /* 회원 = 회원 문서가 있고, 나가서 비운 문서(deleted)가 아닌 사람 (2026-12-21).
+       다른 클럽으로 옮기거나 계정을 지우면 회원 문서는 이름만 남기고 deleted 로 비운다
+       (src/lib/clubLeave.js). 그 뒤에는 그 클럽을 읽거나 쓰지 못해야 한다. */
     function isClubMember(clubId) {
       return signedIn() &&
-        exists(/databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid));
+        exists(/databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid)).data.get('deleted', false) != true;
     }
     function myMemberDoc(clubId) {
       return get(/databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid)).data;
@@ -126,7 +130,30 @@ service cloud.firestore {
              등급은 운영진이 매기는 실력 구분이라 본인이 올리면 뜻이 없어진다.
              (가입할 때 적은 부수는 회원 문서를 처음 만들 때 들어간다 — create 라 여기와 무관) */
           || (request.auth.uid == memberId
+              && resource.data.get('deleted', false) != true
               && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'roles', 'staffVenueIds', 'grade', 'busu', 'birthYearCheckedBy', 'birthYearCheckedAt']))
+          /* 본인이 클럽에서 나간다(다른 클럽으로 옮김·계정 삭제, src/lib/clubLeave.js) —
+             역할은 회원으로 **내리기만** 하고, 연락처·알림 토큰을 지우고, 탈퇴 표시를 단다.
+             등급(grade·busu)·이름은 그대로 둬야 한다(지난 기록). */
+          || (request.auth.uid == memberId
+              && resource.data.get('deleted', false) != true
+              && request.resource.data.get('deleted', false) == true
+              && request.resource.data.get('role', '') == '회원'
+              && request.resource.data.get('roles', ['회원']) == ['회원']
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                   'role', 'roles', 'status', 'deleted', 'deletedAt',
+                   'pushToken', 'phone', 'email', 'memo', 'birth', 'addr', 'staffVenueIds']))
+          /* 나갔던 사람이 초대코드로 다시 들어온다 — 회원 문서가 남아 있어 create 가 아니라 update 다.
+             처음 가입(create)과 같은 조건(소유자이거나 유효한 초대코드)에, 역할은 회원으로만. */
+          || (request.auth.uid == memberId
+              && resource.data.get('deleted', false) == true
+              && request.resource.data.get('deleted', false) != true
+              && request.resource.data.get('role', '회원') == '회원'
+              && request.resource.data.get('roles', ['회원']) == ['회원']
+              && (get(/databases/$(database)/documents/clubs/$(clubId)).data.ownerId == request.auth.uid
+                  || ('joinCode' in request.resource.data
+                      && exists(/databases/$(database)/documents/inviteCodes/$(request.resource.data.joinCode))
+                      && get(/databases/$(database)/documents/inviteCodes/$(request.resource.data.joinCode)).data.clubId == clubId)))
           || (
             isClubMember(clubId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ntrpVotes'])

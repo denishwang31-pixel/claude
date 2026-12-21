@@ -221,3 +221,22 @@ export function unlinkFailText(method) {
   if (!who || method === 'password') return '';
   return `${who} 쪽 연결은 끊지 못했습니다. ${who} 계정 설정의 연결된 서비스 목록에서 Court 를 직접 끊을 수 있습니다.`;
 }
+
+/* ---------------- 클럽에서 정식으로 나가기 (2026-12-21, src/lib/clubLeave.js) ---------------- */
+
+/** 이미 나간(비운) 회원 문서인가 */
+export const alreadyLeft = (m) => !m || m.deleted === true || m.status === '탈퇴';
+
+/** 회원 문서를 비울 내용 — 계정 삭제와 같다 */
+export function leavePatch(myDoc, now) {
+  const keep = {};
+  KEEP_FIELDS.forEach((k) => { if (myDoc?.[k] !== undefined) keep[k] = myDoc[k]; });
+  const t = tombstone(myDoc, now);
+  return { ...keep, role: t.role, roles: t.roles, status: t.status, deleted: true, deletedAt: t.deletedAt };
+}
+
+/** 정리할 다른 클럽 — 기록된 클럽 중 지금 클럽(따로 처리)을 뺀 것, 겹침 없이 */
+export function otherClubs(history, currentClubId) {
+  return [...new Set((history || []).filter(Boolean))].filter((c) => c !== currentClubId);
+}
+

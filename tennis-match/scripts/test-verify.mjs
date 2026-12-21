@@ -40,7 +40,7 @@ ok(!/onboardingIntent && segments\[0\] !== 'onboarding'\) setOnboardingIntent\(f
 {
   const more = readFileSync(new URL('../app/(tabs)/more.jsx', import.meta.url), 'utf8');
   ok(/openOnboarding\?\.\(\); router\.push\('\/onboarding\?mode=create'\)/.test(more), '[새 클럽 만들기] → 표시 켜고 이동');
-  ok(/const findClub = \(\) => \{ openOnboarding\?\.\(\);/.test(more), '[다른 클럽 찾기] → 표시 켜고 이동');
+  ok(/const go = \(\) => \{ openOnboarding\?\.\(\); resetOnboarding\?\.\(\); router\.push\('\/onboarding'\); \}/.test(more), '[다른 클럽 찾기] → 표시 켜고 이동');
 }
 
 console.log(`\n이메일 인증 테스트: ${pass} 통과 / ${fail} 실패`);

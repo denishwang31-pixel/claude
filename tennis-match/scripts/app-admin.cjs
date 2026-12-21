@@ -18,6 +18,7 @@
                    | social-log(카카오·네이버 로그인이 서버까지 왔는지 — 최근 요청·기록)
                    | errors(앱 화면 오류 기록 최근 7일 — src/lib/crashReport.js)
                    | restore-tournament(대회 하나를 지난 시각 상태로 되돌리기 — 아래)
+                   | club-history(계정마다 들어간 클럽 기록 채우기 — 아래 clubHistory)
      ADMIN_TARGET  이메일 또는 uid · restore-tournament 는 "대회 이름 @ 2026-10-09 14:30"(한국 시각)
    ============================================================ */
 const path = require('path');
@@ -230,6 +231,47 @@ async function tourneyCheck(db) {
   await clientErrors(db);
 }
 
+/* ------------------------------------------------------------
+   club-history — 계정마다 「들어간 클럽」 기록(users/{uid}.clubHistory)을 채운다 (2026-12-21)
+
+   왜: 2026-12-21 전에는 다른 클럽으로 옮겨도 이전 클럽의 회원 문서가 남았고, 그 기록이
+       계정에 없어서 계정을 지울 때 그 클럽을 찾지 못했다(src/lib/clubLeave.js).
+   무엇을: 모든 클럽의 회원 문서 중 **실제 로그인 계정(users/{id})과 이어진 것**만 골라
+       그 계정의 clubHistory 에 클럽을 더한다(arrayUnion — 더하기만, 지우거나 바꾸지 않는다).
+       탈퇴로 비운 회원 문서(deleted)는 더하지 않는다. 회원 문서·역할·clubId 는 건드리지 않는다.
+   로그: 숫자만(이름·이메일·uid 없음 — 저장소가 공개라 Actions 로그도 공개다).
+   ------------------------------------------------------------ */
+async function clubHistory(db) {
+  const clubs = await db.collection('clubs').get();
+  const add = new Map();   // uid → Set(clubId)
+  let memberDocs = 0;
+  for (const c of clubs.docs) {
+    const ms = await c.ref.collection('members').get();
+    for (const m of ms.docs) {
+      memberDocs += 1;
+      const d = m.data() || {};
+      if (d.deleted === true || d.status === '탈퇴') continue;
+      if (!add.has(m.id)) add.set(m.id, new Set());
+      add.get(m.id).add(c.id);
+    }
+  }
+  let users = 0; let multi = 0; let written = 0;
+  for (const [uid, set] of add) {
+    const u = await db.collection('users').doc(uid).get();
+    if (!u.exists) continue;            // 오프라인 회원(앱 계정 없음)
+    users += 1;
+    const cur = u.data().clubId || null;
+    const ids = [...set];
+    if (ids.filter((x) => x !== cur).length > 0) multi += 1;
+    await u.ref.set({ clubHistory: FieldValue.arrayUnion(...ids) }, { merge: true });
+    written += 1;
+  }
+  console.log(`클럽 ${clubs.size}곳 · 회원 문서 ${memberDocs}개 확인`);
+  console.log(`앱 계정과 이어진 회원 ${users}명 → 기록 ${written}건 채움(더하기만)`);
+  console.log(`지금 클럽 말고 다른 클럽에도 회원 문서가 남아 있는 계정: ${multi}명`);
+  console.log('이 계정들은 계정을 삭제하면 남은 클럽까지 함께 정리됩니다(앱 새 버전).');
+}
+
 async function main() {
   initializeApp();
   const auth = getAuth();
@@ -250,6 +292,7 @@ async function main() {
   if (action === 'errors') { await clientErrors(db); return; }
   if (action === 'tourney-check') { await tourneyCheck(db); return; }
   if (action === 'restore-tournament') { await restoreTournament(db); return; }
+  if (action === 'club-history') { await clubHistory(db); return; }
 
   const user = await resolveUser(auth, process.env.ADMIN_TARGET);
   const ref = db.collection('appAdmins').doc(user.uid);

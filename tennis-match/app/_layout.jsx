@@ -13,7 +13,7 @@ import { View, Text, ActivityIndicator, Linking, Alert, AppState, ScrollView, Pr
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { subAuth, getMySession } from '../src/lib/auth';
+import { subAuth, getMySession, rememberClub } from '../src/lib/auth';
 import { needsEmailVerify } from '../src/lib/verify';
 import { checkAppAdmin } from '../src/lib/firestore';
 import { C } from '../src/lib/theme';
@@ -177,6 +177,8 @@ export default function RootLayout() {
         email: info?.email || '',
       });
       setLoading(false);
+      /* 들어간 클럽 기록 — 나가기·계정 삭제 때 정리할 곳(src/lib/clubLeave.js). 실패해도 무시 */
+      if (s.clubId) rememberClub(uid, s.clubId).catch(() => {});
     });
     return unsub;
   }, []);
