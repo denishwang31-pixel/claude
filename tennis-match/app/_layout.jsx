@@ -8,7 +8,7 @@
      로그인됨 + 클럽 없음          → /onboarding
        단, "나중에 하기"를 누른 사용자는 클럽 없이도 /(tabs) 로 들어간다.
      초대 링크(tennismatch://join?code=…) → /join 이 코드를 받아 처리 */
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, ActivityIndicator, Linking, Alert, AppState, ScrollView, Pressable } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -247,9 +247,19 @@ export default function RootLayout() {
     if (inAuthFlow) router.replace('/(tabs)');
   }, [loading, session, segments, onboardingIntent]);
 
-  /* 온보딩을 벗어나면 표시를 지운다 — 다음에 또 튕기지 않게 */
+  /* 온보딩을 **벗어나면** 표시를 지운다 — 다음에 또 튕기지 않게.
+
+     ⚠️ "지금 온보딩이 아니면 지운다"로 쓰면 안 된다(2026-12-21 버그).
+        [새 클럽 만들기]·[다른 클럽 찾기]는 표시를 켜고(openOnboarding) 바로 이동하는데,
+        표시가 켜진 직후 한 번 그려질 때 주소는 아직 탭 화면이다. 그 순간 이 효과가 표시를
+        지워 버리고, 온보딩에 도착하면 가드가 "클럽 있는 사람이 왜 온보딩?" 하고 홈으로
+        되돌렸다 — 오류 없이 아무 일도 안 일어나는 것처럼 보였다.
+        그래서 온보딩에 **한 번 들어갔다가 나왔을 때만** 지운다. */
+  const wasInOnboarding = useRef(false);
   useEffect(() => {
-    if (onboardingIntent && segments[0] !== 'onboarding') setOnboardingIntent(false);
+    const inOnboarding = segments[0] === 'onboarding';
+    if (onboardingIntent && wasInOnboarding.current && !inOnboarding) setOnboardingIntent(false);
+    wasInOnboarding.current = inOnboarding;
   }, [segments, onboardingIntent]);
 
   /** 클럽을 새로 만들거나 옮길 때 호출 */

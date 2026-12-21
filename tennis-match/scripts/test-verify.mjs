@@ -34,5 +34,14 @@ const auth = readFileSync(new URL('../src/lib/auth.js', import.meta.url), 'utf8'
 ok(/sendEmailVerification/.test(auth), '가입하면 인증 메일을 보낸다');
 ok((auth.match(/languageCode = 'ko'/g) || []).length >= 2, '인증·재설정 메일을 한국어로');
 
+console.log('[클럽 있는 사람의 새 클럽 만들기·다른 클럽 찾기 (2026-12-21)]');
+ok(/wasInOnboarding\.current && !inOnboarding/.test(layout), '온보딩 표시는 온보딩에 들어갔다 나왔을 때만 지운다');
+ok(!/onboardingIntent && segments\[0\] !== 'onboarding'\) setOnboardingIntent\(false\)/.test(layout), '이동 전에 표시를 지우는 예전 규칙이 없다');
+{
+  const more = readFileSync(new URL('../app/(tabs)/more.jsx', import.meta.url), 'utf8');
+  ok(/openOnboarding\?\.\(\); router\.push\('\/onboarding\?mode=create'\)/.test(more), '[새 클럽 만들기] → 표시 켜고 이동');
+  ok(/const findClub = \(\) => \{ openOnboarding\?\.\(\);/.test(more), '[다른 클럽 찾기] → 표시 켜고 이동');
+}
+
 console.log(`\n이메일 인증 테스트: ${pass} 통과 / ${fail} 실패`);
 if (fail) process.exit(1);
