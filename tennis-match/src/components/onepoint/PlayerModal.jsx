@@ -17,6 +17,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Modal, View, Text, Pressable, ScrollView, Linking, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { YouTubePlayer } from './YouTubePlayer';
 import { VideoRow, MetaBadge, CoachLine, PAD, SourceLine } from './parts';
 import { Icon } from '../Icon';
@@ -86,6 +87,8 @@ export function PlayerModal({
         /* 가로로 돌리면 머리·아래 내용은 숨기고 플레이어만 화면 가득(비율 유지, 잘라 내지 않음).
            ⚠️ 플레이어는 같은 자리·같은 key 로 둔다 — 새로 만들면 보던 위치가 처음으로 돌아간다. */
         <View style={{ flex: 1, backgroundColor: landscape ? '#000' : C.bg }}>
+          {/* 재생 화면 위쪽은 어두운 머리라 상태표시줄 글자를 밝게(닫으면 앱 기본 dark 로 돌아간다) */}
+          <StatusBar style="light" />
           {!landscape && (
           <View style={{ backgroundColor: C.ink, paddingTop: insets.top }}>
             <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>

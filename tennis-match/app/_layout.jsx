@@ -11,6 +11,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, ActivityIndicator, Linking, Alert, AppState, ScrollView, Pressable } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { subAuth, getMySession, rememberClub } from '../src/lib/auth';
@@ -307,6 +308,10 @@ export default function RootLayout() {
           ...session, isAppAdmin: !!session.isAppAdmin && !viewMode, realAppAdmin: !!session.isAppAdmin,
           viewMode, setViewMode, venueId, setVenueId, switchClub, markSkipped, resetOnboarding, openOnboarding, markVerified,
         }}>
+          {/* 상태표시줄(시계·배터리) 글자를 어둡게 — 앱 바탕이 밝다(2026-12-22 외부 테스터: "시계·배터리가 안 보인다").
+              Expo 54 안드로이드는 화면이 상태표시줄 밑까지 깔리고(가장자리까지) 바탕이 투명하다. 따로 정하지 않으면
+              흰 글자가 되어 밝은 화면 위에서 사라졌다. 어두운 화면(로그인 등)은 그 화면에서 light 로 덮어쓴다. */}
+          <StatusBar style="dark" />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="login" />
             <Stack.Screen name="verify" />

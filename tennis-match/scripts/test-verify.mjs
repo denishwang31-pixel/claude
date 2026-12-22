@@ -66,5 +66,12 @@ console.log('[모임 날짜 형식 맞추기 (2026-12-22)]');
   ok(/isYmd\(meeting\.date\)/.test(home) && /날짜 확인 필요/.test(home), '홈 카드는 깨진 숫자 대신 원래 값을 보여 준다');
 }
 
+console.log('[상태표시줄 글자색 (2026-12-22)]');
+ok(/<StatusBar style="dark" \/>/.test(layout) && /from 'expo-status-bar'/.test(layout), '앱 전체 상태표시줄 글자는 어둡게(밝은 바탕)');
+{
+  const pm = readFileSync(new URL('../src/components/onepoint/PlayerModal.jsx', import.meta.url), 'utf8');
+  ok(/<StatusBar style="light" \/>/.test(pm), '어두운 재생 화면에서는 밝게');
+}
+
 console.log(`\n이메일 인증 테스트: ${pass} 통과 / ${fail} 실패`);
 if (fail) process.exit(1);
