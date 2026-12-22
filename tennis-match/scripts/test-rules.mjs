@@ -1522,8 +1522,8 @@ console.log('\n[새 사용자가 클럽 만들기 + 데모 데이터 (2026-12-22
       setDoc(doc(collection(fam, 'clubs', cref.id, 'members')), { name: '데모', gender: 'M', grade: 'B', role: '회원', status: '활동' }),
       setDoc(doc(collection(fam, 'clubs', cref.id, 'meetings')), { date: '2099-01-01', rsvp: {}, guests: [], matches: [], restScores: {}, canceled: false }),
     ])));
-  await T('데모 공지 — 작성자(authorId) 없으면 거부(예전 seed 가 막힌 이유)',
-    assertFails(setDoc(doc(collection(fam, 'clubs', cref.id, 'posts')), { type: 'notice', title: '정기모임 안내', body: 'x', author: '총무', pinned: true, comments: [] })));
+  await T('데모 공지 — 작성자(authorId) 없어도 회장은 허용(업데이트 못 받은 예전 앱의 클럽 만들기를 살림)',
+    assertSucceeds(setDoc(doc(collection(fam, 'clubs', cref.id, 'posts')), { type: 'notice', title: '정기모임 안내', body: 'x', author: '총무', pinned: true, comments: [] })));
   await T('데모 공지 — 작성자를 넣으면 허용',
     assertSucceeds(setDoc(doc(collection(fam, 'clubs', cref.id, 'posts')), { type: 'notice', title: '정기모임 안내', body: 'x', author: '총무', authorId: 'fam1', pinned: true, comments: [] })));
 }
@@ -1543,6 +1543,16 @@ console.log('\n[회원의 나에게 테스트 알림 (2026-12-22)]');
     assertFails(setDoc(doc(collection(mem1, 'clubs', CLUB, 'pushJobs')), { type: 'test', by: 'mem1', to: ['owner1'] })));
   await T('비회원의 테스트 알림 요청 거부',
     assertFails(setDoc(doc(collection(outsider, 'clubs', CLUB, 'pushJobs')), { type: 'test', by: 'other9' })));
+}
+
+console.log('\n[글쓴이 없는 글 — 운영진만 (2026-12-22)]');
+{
+  await T('일반 회원이 글쓴이 없이 글 쓰기 거부',
+    assertFails(setDoc(doc(collection(mem1, 'clubs', CLUB, 'posts')), { type: 'free', title: 'x', body: 'y', pinned: false, comments: [] })));
+  await T('운영진이 남의 이름(authorId)으로 글 쓰기 거부',
+    assertFails(setDoc(doc(collection(owner, 'clubs', CLUB, 'posts')), { type: 'notice', title: 'x', body: 'y', authorId: 'mem1', pinned: true, comments: [] })));
+  await T('일반 회원은 여전히 공지를 못 쓴다',
+    assertFails(setDoc(doc(collection(mem1, 'clubs', CLUB, 'posts')), { type: 'notice', title: 'x', body: 'y', authorId: 'mem1', pinned: false, comments: [] })));
 }
 
 await env.cleanup();

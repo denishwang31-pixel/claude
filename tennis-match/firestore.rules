@@ -387,11 +387,16 @@ service cloud.firestore {
               전국에 열린다 — 되돌릴 수 없는 방향이다. */
         allow read: if isClubMember(clubId)
           || (signedIn() && resource.data.get('audience', 'club') == 'public');
+        /* 운영진은 글쓴이(authorId) 없이도 만들 수 있다(있으면 본인이어야 함) — 2026-12-22.
+           예전 앱의 「데모 회원·모임 데이터로 시작」이 글쓴이 없는 공지를 넣다가 거부돼
+           클럽 만들기가 통째로 실패했다(새 앱은 글쓴이를 넣지만, 업데이트를 못 받은 앱을 살린다). */
         allow create: if isClubMember(clubId)
-          && request.resource.data.authorId == request.auth.uid
           && (
-            isClubAdmin(clubId) || (
-              request.resource.data.get('kind', '') != 'notice'
+            (isClubAdmin(clubId)
+              && request.resource.data.get('authorId', request.auth.uid) == request.auth.uid)
+            || (
+              request.resource.data.authorId == request.auth.uid
+              && request.resource.data.get('kind', '') != 'notice'
               && request.resource.data.get('type', '') != 'notice'
               && request.resource.data.get('pinned', false) == false
             )
