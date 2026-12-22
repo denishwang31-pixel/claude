@@ -43,5 +43,15 @@ ok(!/onboardingIntent && segments\[0\] !== 'onboarding'\) setOnboardingIntent\(f
   ok(/const go = \(\) => \{ openOnboarding\?\.\(\); resetOnboarding\?\.\(\); router\.push\('\/onboarding'\); \}/.test(more), '[다른 클럽 찾기] → 표시 켜고 이동');
 }
 
+console.log('[둘러보기 홈의 새 클럽 만들기 · 데모 데이터 공지 (2026-12-22)]');
+{
+  const home = readFileSync(new URL('../app/(tabs)/index.jsx', import.meta.url), 'utf8');
+  ok(/openOnboarding\?\.\(\); router\.push\('\/onboarding\?mode=create'\)/.test(home), '홈 [새 클럽 만들기]도 표시 켜고 이동(둘러보는 사람이 튕기지 않게)');
+  const seed = readFileSync(new URL('../src/lib/seed.js', import.meta.url), 'utf8');
+  ok(/authorId: authorUid/.test(seed), '데모 공지에 글쓴이(규칙이 요구)');
+  const onb = readFileSync(new URL('../app/onboarding.jsx', import.meta.url), 'utf8');
+  ok(/try \{ await seedClub\(clubId, withDemo, uid\); \} catch/.test(onb), '데모·기본 설정이 실패해도 클럽 만들기는 이어진다');
+}
+
 console.log(`\n이메일 인증 테스트: ${pass} 통과 / ${fail} 실패`);
 if (fail) process.exit(1);

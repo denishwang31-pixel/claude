@@ -1500,6 +1500,33 @@ console.log('\n[클럽에서 나가기·다시 들어오기 (2026-12-21)]');
     assertSucceeds(updateDoc(doc(staff7, 'clubs', C7), { name: '옮길클럽2' })));
 }
 
+console.log('\n[새 사용자가 클럽 만들기 + 데모 데이터 (2026-12-22)]');
+{
+  const fam = env.authenticatedContext('fam1').firestore();
+  const cref = doc(collection(fam, 'clubs'));
+  await T('새 사용자의 클럽 문서 만들기 허용',
+    assertSucceeds(setDoc(cref, { name: '테스트', settings: {}, ownerId: 'fam1', image: '', joinPassword: '' })));
+  await T('만든 사람의 회장 회원 문서 허용',
+    assertSucceeds(setDoc(doc(fam, 'clubs', cref.id, 'members', 'fam1'), { name: '가족', gender: 'F', role: '회장', status: '활동' })));
+  await T('초대코드 만들기 허용',
+    assertSucceeds(setDoc(doc(fam, 'inviteCodes', 'FAM111'), { clubId: cref.id, clubName: '테스트' })));
+  await T('편성 규칙·코트·클럽 정보 허용',
+    assertSucceeds(Promise.all([
+      setDoc(doc(fam, 'clubs', cref.id, 'meta', 'rules'), { order: null }),
+      updateDoc(cref, { inviteCode: 'FAM111' }),
+      setDoc(doc(collection(fam, 'clubs', cref.id, 'courts')), { name: '코트' }),
+    ])));
+  await T('데모 회원·모임 허용',
+    assertSucceeds(Promise.all([
+      setDoc(doc(collection(fam, 'clubs', cref.id, 'members')), { name: '데모', gender: 'M', grade: 'B', role: '회원', status: '활동' }),
+      setDoc(doc(collection(fam, 'clubs', cref.id, 'meetings')), { date: '2099-01-01', rsvp: {}, guests: [], matches: [], restScores: {}, canceled: false }),
+    ])));
+  await T('데모 공지 — 작성자(authorId) 없으면 거부(예전 seed 가 막힌 이유)',
+    assertFails(setDoc(doc(collection(fam, 'clubs', cref.id, 'posts')), { type: 'notice', title: '정기모임 안내', body: 'x', author: '총무', pinned: true, comments: [] })));
+  await T('데모 공지 — 작성자를 넣으면 허용',
+    assertSucceeds(setDoc(doc(collection(fam, 'clubs', cref.id, 'posts')), { type: 'notice', title: '정기모임 안내', body: 'x', author: '총무', authorId: 'fam1', pinned: true, comments: [] })));
+}
+
 await env.cleanup();
 
 console.log(`\n규칙 테스트: ${pass} 통과 / ${fail} 실패`);

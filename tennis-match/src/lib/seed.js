@@ -37,7 +37,7 @@ function nextSaturday() {
    실제로 가짜 회원이 들어간 적은 없다. 다만 나중에 누가 인자를 빼고
    부르면 그 순간 남의 클럽에 모르는 이름이 생긴다. 그것만큼 신뢰를
    빨리 깎는 것이 없어서 기본값을 뒤집어 둔다. */
-export async function seedClub(clubId, withDemo = false) {
+export async function seedClub(clubId, withDemo = false, authorUid = null) {
   const batch = writeBatch(db);
 
   // 편성 규칙 기본값
@@ -72,6 +72,9 @@ export async function seedClub(clubId, withDemo = false) {
     batch.set(pref, {
       type: 'notice', title: '정기모임 안내', body: '이번 주 토요일 10시, 코트 2면 확보 완료!',
       author: '총무', pinned: true, comments: [], date: todayYmd(),
+      /* ⚠️ 규칙이 글쓴이(authorId)를 요구한다 — 없으면 이 묶음 전체가 거부돼
+         「데모 데이터로 시작」을 고르면 클럽 만들기가 실패했다(2026-12-22 외부 테스터) */
+      authorId: authorUid,
     });
   }
 

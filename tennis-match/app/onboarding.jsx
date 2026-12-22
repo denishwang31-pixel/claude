@@ -294,11 +294,17 @@ export default function Onboarding() {
         clubName.trim(), settings, { uid, ...profile },
         { image: clubImage.trim(), joinPassword: joinPw.trim() },
       );
-      await seedClub(clubId, withDemo);
+      /* 기본 설정·데모 데이터는 실패해도 클럽 만들기를 막지 않는다 — 클럽은 이미 만들어졌다.
+         예전엔 여기서 실패하면 "생성 실패"만 뜨고, 만들어진 클럽은 계정과 이어지지 않은 채
+         검색에만 남았다(2026-12-22). 다시 누르면 같은 이름 클럽이 또 생겼다. */
+      try { await seedClub(clubId, withDemo, uid); } catch (e) { /* 코트·규칙은 나중에 설정에서 */ }
       await moveToClub(uid, clubId, profile);
       switchClub(clubId);
       router.replace('/(tabs)');
-    } catch (e) { setErr('클럽 생성에 실패했습니다. 다시 시도하세요.'); }
+    } catch (e) {
+      /* 원인을 알 수 있게 오류 종류를 덧붙인다(permission-denied 등) */
+      setErr(`클럽 생성에 실패했습니다. 다시 시도하세요.${e?.code ? ` (${e.code})` : ''}`);
+    }
     setBusy(false);
   };
 

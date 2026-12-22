@@ -80,7 +80,7 @@ const QUICK = [
 ];
 
 export default function Home() {
-  const { clubId, me, viewMode, setViewMode, realAppAdmin, resetOnboarding } = useApp();
+  const { clubId, me, viewMode, setViewMode, realAppAdmin, resetOnboarding, openOnboarding } = useApp();
   const bottomPad = useBottomPad();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -280,7 +280,9 @@ export default function Home() {
             action={(
               <View style={{ gap: S.sm }}>
                 <Btn full onPress={() => { resetOnboarding?.(); router.push('/onboarding'); }}>클럽 찾기</Btn>
-                <Btn full tone="ghost" onPress={() => router.push('/onboarding?mode=create')}>새 클럽 만들기</Btn>
+                {/* ⚠️ 「나중에」로 둘러보는 사람은 표시(openOnboarding) 없이 가면 가드가 홈으로 되돌린다
+                    — 눌러도 반응이 없던 문제(2026-12-22, 외부 테스터) */}
+                <Btn full tone="ghost" onPress={() => { openOnboarding?.(); router.push('/onboarding?mode=create'); }}>새 클럽 만들기</Btn>
               </View>
             )}
           />
