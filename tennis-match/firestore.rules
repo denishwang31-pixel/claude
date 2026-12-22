@@ -307,12 +307,20 @@ service cloud.firestore {
          type 'test' 는 본인에게 테스트 알림 한 건을 보내는 것이다 —
          이 통로로 남에게 알림을 쏠 수 없게 by 가 본인이어야 한다. */
       match /pushJobs/{jobId} {
-        allow read: if isClubAdmin(clubId);
-        allow create: if isClubAdmin(clubId)
+        /* [나에게 테스트 알림](더보기 → 알림 상태)은 일반 회원도 쓴다 — 서버(runTestPush)는
+           요청한 본인(by)에게만 보낸다. 예전엔 운영진만 만들 수 있어 회원이 누르면
+           「create / Missing or insufficient permissions」가 떴다(2026-12-22). 결과도 본인이 읽는다. */
+        allow read: if isClubAdmin(clubId)
+          || (isClubMember(clubId) && resource.data.by == request.auth.uid);
+        allow create: if (isClubAdmin(clubId)
           && request.resource.data.by == request.auth.uid
           && (request.resource.data.type in ['rsvpAsk', 'test']
               /* 회비 알림 손 발송 — 회비를 다루는 회장·총무만 */
-              || (request.resource.data.type == 'dunning' && canSeeFees(clubId)));
+              || (request.resource.data.type == 'dunning' && canSeeFees(clubId))))
+          || (isClubMember(clubId)
+              && request.resource.data.by == request.auth.uid
+              && request.resource.data.type == 'test'
+              && request.resource.data.keys().hasOnly(['type', 'by', 'status', 'createdAt']));
         allow update, delete: if false;
       }
 

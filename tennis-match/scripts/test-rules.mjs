@@ -1000,8 +1000,9 @@ await T('운영진이 본인 이름으로 테스트 일감 만들기 허용',
 await T('남의 이름으로 테스트 일감 만들기 거부',
   assertFails(setDoc(doc(owner, 'clubs', CLUB, 'pushJobs', 'tj2'),
     { type: 'test', by: 'mem1', status: 'queued' })));
-await T('일반 회원의 테스트 일감 생성 거부',
-  assertFails(setDoc(doc(mem1, 'clubs', CLUB, 'pushJobs', 'tj3'),
+/* 2026-12-22 정책 변경: 테스트 알림은 본인에게만 가므로 일반 회원도 요청할 수 있다 */
+await T('일반 회원의 자기 테스트 일감 생성 허용',
+  assertSucceeds(setDoc(doc(mem1, 'clubs', CLUB, 'pushJobs', 'tj3'),
     { type: 'test', by: 'mem1', status: 'queued' })));
 await T('모르는 종류의 일감 거부',
   assertFails(setDoc(doc(owner, 'clubs', CLUB, 'pushJobs', 'tj4'),
@@ -1525,6 +1526,23 @@ console.log('\n[새 사용자가 클럽 만들기 + 데모 데이터 (2026-12-22
     assertFails(setDoc(doc(collection(fam, 'clubs', cref.id, 'posts')), { type: 'notice', title: '정기모임 안내', body: 'x', author: '총무', pinned: true, comments: [] })));
   await T('데모 공지 — 작성자를 넣으면 허용',
     assertSucceeds(setDoc(doc(collection(fam, 'clubs', cref.id, 'posts')), { type: 'notice', title: '정기모임 안내', body: 'x', author: '총무', authorId: 'fam1', pinned: true, comments: [] })));
+}
+
+console.log('\n[회원의 나에게 테스트 알림 (2026-12-22)]');
+{
+  const jref = doc(collection(mem1, 'clubs', CLUB, 'pushJobs'));
+  await T('일반 회원이 자기 테스트 알림 요청 허용',
+    assertSucceeds(setDoc(jref, { type: 'test', by: 'mem1', status: 'queued' })));
+  await T('본인 테스트 알림 결과 읽기 허용',
+    assertSucceeds(getDoc(jref)));
+  await T('남의 이름으로 테스트 알림 요청 거부',
+    assertFails(setDoc(doc(collection(mem1, 'clubs', CLUB, 'pushJobs')), { type: 'test', by: 'owner1', status: 'queued' })));
+  await T('일반 회원의 참석 요청 알림(전체 발송) 거부',
+    assertFails(setDoc(doc(collection(mem1, 'clubs', CLUB, 'pushJobs')), { type: 'rsvpAsk', by: 'mem1', meetingId: 'mt1' })));
+  await T('일반 회원이 테스트에 다른 칸(대상 등) 끼워 넣기 거부',
+    assertFails(setDoc(doc(collection(mem1, 'clubs', CLUB, 'pushJobs')), { type: 'test', by: 'mem1', to: ['owner1'] })));
+  await T('비회원의 테스트 알림 요청 거부',
+    assertFails(setDoc(doc(collection(outsider, 'clubs', CLUB, 'pushJobs')), { type: 'test', by: 'other9' })));
 }
 
 await env.cleanup();

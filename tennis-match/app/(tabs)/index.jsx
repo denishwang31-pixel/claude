@@ -46,7 +46,7 @@ import {
 } from '../../src/components/ui';
 import { C, S, R, F, SHADOW } from '../../src/lib/theme';
 import { APP_NAME } from '../../src/lib/constants';
-import { todayYmd } from '../../src/lib/today';
+import { todayYmd, isYmd } from '../../src/lib/today';
 
 const today = () => todayYmd();
 
@@ -419,8 +419,11 @@ export default function Home() {
                 color: '#fff', fontSize: 23, fontWeight: '800',
                 marginTop: S.md, letterSpacing: -0.6, lineHeight: 30,
               }}>
-                {`${Number(meeting.date.slice(5, 7))}월 ${Number(meeting.date.slice(8, 10))}일`}
-                {`(${dowName(meeting.date)}) ${meeting.time || ''}${meeting.endTime ? `~${meeting.endTime}` : ''}`}
+                {/* 날짜를 알아볼 수 없으면 원래 글자를 그대로 — 「81월 0일()」처럼 깨진 숫자를 만들지 않는다 */}
+                {isYmd(meeting.date)
+                  ? `${Number(meeting.date.slice(5, 7))}월 ${Number(meeting.date.slice(8, 10))}일(${dowName(meeting.date)})`
+                  : `날짜 확인 필요 (${String(meeting.date || '-')})`}
+                {` ${meeting.time || ''}${meeting.endTime ? `~${meeting.endTime}` : ''}`}
               </Text>
               <Text style={{ color: 'rgba(255,255,255,0.68)', fontSize: 13, marginTop: 5, lineHeight: 19 }}>
                 {meeting.place || venueName(meeting.venueId) || '장소 미정'}

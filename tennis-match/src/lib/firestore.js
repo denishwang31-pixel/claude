@@ -22,7 +22,7 @@ import {
 import { db } from '../../firebaseConfig';
 import { ROLES, GUEST_STATUS, JOIN_STATUS, memberRoles, rolesPayload } from './constants';
 import { lineupOf, scoreOp } from './scoreReport';
-import { todayYmd } from './today.js';
+import { todayYmd, normYmd } from './today.js';
 import { applyScore } from './teamLeague.js';
 
 const C = (clubId, sub) => collection(db, 'clubs', clubId, sub);
@@ -52,8 +52,9 @@ export const subMeetings = (clubId, cb, fromDate = null) =>
     fromDate
       ? query(C(clubId, 'meetings'), where('date', '>=', fromDate))
       : C(clubId, 'meetings'),
-    (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => (a.date || '').localeCompare(b.date || ''))),
+    /* 날짜 형식이 다른 모임도 'YYYY-MM-DD' 로 맞춰 읽는다(today.js normYmd) */
+    (s) => cb(s.docs.map((d) => { const x = d.data(); return { id: d.id, ...x, date: normYmd(x.date) }; })
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))),
   );
 
 /**
@@ -75,8 +76,8 @@ export const loadMeetingsRange = async (clubId, from, to) => {
     where('date', '>=', String(from)),
     where('date', '<=', String(to)),
   ));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  return snap.docs.map((d) => { const x = d.data(); return { id: d.id, ...x, date: normYmd(x.date) }; })
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
 };
 
 export const subPosts = (clubId, cb) =>

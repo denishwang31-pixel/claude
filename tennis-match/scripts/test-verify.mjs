@@ -53,5 +53,18 @@ console.log('[둘러보기 홈의 새 클럽 만들기 · 데모 데이터 공�
   ok(/try \{ await seedClub\(clubId, withDemo, uid\); \} catch/.test(onb), '데모·기본 설정이 실패해도 클럽 만들기는 이어진다');
 }
 
+console.log('[모임 날짜 형식 맞추기 (2026-12-22)]');
+{
+  const { normYmd, isYmd } = await import('../src/lib/today.js');
+  ok(normYmd('20261218') === '2026-12-18' && normYmd('2026.12.18') === '2026-12-18' && normYmd('2026/1/8') === '2026-01-08', '다른 형식 날짜를 YYYY-MM-DD 로');
+  ok(normYmd('2026-12-18') === '2026-12-18' && normYmd('2026-12-18T06:00') === '2026-12-18', '정상·시각 붙은 값');
+  ok(normYmd('12월 18일') === '12월 18일' && normYmd('20261340') === '20261340', '알아볼 수 없으면 그대로');
+  ok(isYmd('2026-12-18') && !isYmd('20261218'), 'isYmd');
+  const fsrc = readFileSync(new URL('../src/lib/firestore.js', import.meta.url), 'utf8');
+  ok((fsrc.match(/date: normYmd\(x\.date\)/g) || []).length >= 2, '모임을 읽을 때 날짜를 맞춘다(구독·지난 모임)');
+  const home = readFileSync(new URL('../app/(tabs)/index.jsx', import.meta.url), 'utf8');
+  ok(/isYmd\(meeting\.date\)/.test(home) && /날짜 확인 필요/.test(home), '홈 카드는 깨진 숫자 대신 원래 값을 보여 준다');
+}
+
 console.log(`\n이메일 인증 테스트: ${pass} 통과 / ${fail} 실패`);
 if (fail) process.exit(1);
