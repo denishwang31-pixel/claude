@@ -15,12 +15,14 @@ import { RSVP } from '../lib/constants';
 import { Card, SectionTitle, Chip, Btn } from './ui';
 import { C } from '../lib/theme';
 import { todayYmd } from '../lib/today';
+import { tennisOnly } from '../lib/meetingKind';
 
 const today = () => todayYmd();
 
 /** 회원별 출석 통계: 지난 모임(오늘 이전, 미취소) 기준 */
 export function attendanceStats(members, meetings) {
-  const past = meetings.filter((m) => !m.canceled && m.date <= today());
+  /* 출석률은 테니스 모임만 센다 — 회식·일반 모임 참석은 출석률과 무관(meetingKind.js) */
+  const past = tennisOnly(meetings).filter((m) => !m.canceled && m.date <= today());
   const stat = {};
   members.forEach((m) => { stat[m.id] = { yes: 0, no: 0, rsvpYes: 0, noShow: 0, total: 0 }; });
   past.forEach((mt) => {
@@ -50,7 +52,7 @@ export function Attendance({ clubId, members, meetings, isAdmin, flash, venues =
 
   /* 확정 안 한 출석부만 — 확정하면 목록에서 빠진다(앱 주인).
      내 코트 먼저, 다른 코트장은 아래 목록에 접어 둔다(일정·대진과 같은 규칙). */
-  const open = useMemo(() => openAttendance(meetings, today()), [meetings]);
+  const open = useMemo(() => openAttendance(tennisOnly(meetings), today()), [meetings]);
   const { mine, other } = useMemo(
     () => splitByTie(open, meVal, venues.length),
     [open, meVal, venues.length],
@@ -63,7 +65,7 @@ export function Attendance({ clubId, members, meetings, isAdmin, flash, venues =
   const viewingOther = !!mt && other.some((m) => m.id === mt.id);
   const venueName = (m) => venues.find((v) => v.id === m?.venueId)?.name || m?.place || '';
   const label = (m) => `${Number(m.date.slice(5, 7))}/${Number(m.date.slice(8, 10))}(${dowName(m.date)}) ${m.time || ''}`;
-  const confirmed = useMemo(() => confirmedAttendance(meetings), [meetings]);
+  const confirmed = useMemo(() => confirmedAttendance(tennisOnly(meetings)), [meetings]);
 
   const Tab = ({ v, label: text }) => (
     <Pressable onPress={() => setTab(v)}

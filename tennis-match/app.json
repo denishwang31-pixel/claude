@@ -33,12 +33,11 @@
     "ios": {
       "bundleIdentifier": "com.donghyun.tennismatch",
       "buildNumber": "1",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      },
-      "requireFullScreen": true
+      }
     },
     "plugins": [
       "expo-router",

@@ -11,7 +11,7 @@
    ============================================================ */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  subClub, subMembers, subMeetings, subPosts, subPublicPosts, subGuestPosts,
+  subClub, subMembers, subMeetings, subPosts, subPublicPosts, subGuestPosts, promoteWaiters,
   subCourts, subRules, subFee, subPairs, subTournaments, subVenues, subMatchConfig,
   subPolls, setMemberRole,
 } from '../lib/firestore';
@@ -25,6 +25,7 @@ import {
   memberRoles, primaryRole,
 } from '../lib/constants';
 import { todayYmd } from '../lib/today';
+import { promotionPatch } from '../lib/meetingKind';
 
 const RULE_BY_KEY = Object.fromEntries(DEFAULT_RULES.map((r) => [r.key, r]));
 
@@ -179,6 +180,23 @@ export function useClub(clubId, me, opts = {}) {
   const effectiveRole = viewRole && realStaff ? viewRole : realRole;
 
   const isAdmin = isStaffRole(effectiveRole);
+
+  /* 정원·대기자 자동 승격을 저장값에 반영한다(2026-12-24, src/lib/meetingKind.js).
+     화면은 계산으로 이미 「참석」으로 보여 주지만, 대진 화면처럼 저장값('yes')을 보는 곳도 있어
+     실제 값도 바꿔 둔다. 운영진(실제 역할) 앱은 전부, 회원 앱은 자기 것만(규칙상 남의 칸은 못 쓴다).
+     서버 함수(onMeetingUpdated)가 배포되면 서버도 같은 일을 하고 알림을 보낸다 — 겹쳐도 같은 값이라 안전. */
+  useEffect(() => {
+    if (!clubId || !me) return;
+    const ymd = todayYmd();
+    rawMeetings
+      .filter((m) => m && !m.canceled && String(m.date || '') >= ymd)
+      .forEach((m) => {
+        const patch = promotionPatch(m, realStaff ? 'admin' : me);
+        const ids = Object.keys(patch);
+        if (!ids.length) return;
+        promoteWaiters(clubId, m.id, ids, me).catch(() => {});
+      });
+  }, [rawMeetings, clubId, me, realStaff]);
   /* 겸임 중 하나라도 회비 권한이 있으면 본다.
      보기 모드로 낮춰 봤을 때는 그 모드를 따른다. */
   const seeFees = canSeeFees(effectiveRole) && myRoles.some(canSeeFees);

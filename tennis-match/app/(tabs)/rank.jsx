@@ -1,4 +1,5 @@
 /* 랭킹 — 클럽 랭킹 / 내 커리어(케미·H2H) / 시즌 결산 */
+import { tennisOnly } from '../../src/lib/meetingKind';
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -34,8 +35,9 @@ export default function Rank() {
   const [loading, setLoading] = useState(false);
   const [loadErr, setLoadErr] = useState('');
 
+  /* 랭킹·전적은 테니스 모임만 — 회식·일반 모임은 빼고(meetingKind.js) */
   const meetings = useMemo(
-    () => (older ? mergeMeetings(recent, older) : recent),
+    () => tennisOnly(older ? mergeMeetings(recent, older) : recent),
     [recent, older],
   );
 

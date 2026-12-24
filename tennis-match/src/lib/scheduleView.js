@@ -1,3 +1,4 @@
+import { effectiveState, isWaitValue } from './meetingKind.js';
 /* ============================================================
    일정 보기 — 200명 · 코트장 여러 곳 · 일정 100건을 견디게
 
@@ -288,11 +289,16 @@ export function rsvpBlockReason(meVal, meeting, venueName) {
 export function rsvpSummary(members, meeting) {
   const target = membersForMeeting(members, meeting);
   const rsvp = meeting?.rsvp || {};
-  let yes = 0; let no = 0; let maybe = 0; let none = 0;
+  /* 정원·대기자(2026-12-24, meetingKind.js) — 자리가 나서 자동으로 올라간 대기자는 참석으로,
+     아직 대기 중인 사람은 따로(wait) 센다. 대기도 답한 것이라 미응답에 넣지 않는다. */
+  const st = effectiveState(meeting);
+  const promoted = new Set(st.promoted);
+  let yes = 0; let no = 0; let maybe = 0; let none = 0; let wait = 0;
   target.forEach((m) => {
     const v = rsvp[m.id];
-    if (v === 'yes') yes += 1;
+    if (v === 'yes' || promoted.has(m.id)) yes += 1;
     else if (v === 'no') no += 1;
+    else if (isWaitValue(v)) wait += 1;
     else {
       /* ⚠️ '미정'은 이제 고를 수 없다. 예전에 저장된 값은 **미응답으로
          센다** — 미정은 오겠다는 말도 안 오겠다는 말도 아니라서,
@@ -307,7 +313,8 @@ export function rsvpSummary(members, meeting) {
   return {
     /* none 은 미응답 전체(예전 '미정' 포함), maybe 는 그중 '미정'만.
        answered 는 참석·불참만 — 미정은 답으로 세지 않는다. */
-    target: target.length, yes, no, maybe, none, guests,
+    target: target.length, yes, no, maybe, none, guests, wait,
+    cap: st.cap, full: st.full,
     going: yes + guests,
     answered: target.length - none,
   };
@@ -324,14 +331,19 @@ export function rsvpSummary(members, meeting) {
  */
 export function rsvpGroups(members, meeting) {
   const rsvp = meeting?.rsvp || {};
-  const out = { yes: [], no: [], none: [], guests: [] };
+  const out = { yes: [], no: [], none: [], guests: [], wait: [] };
+  const st = effectiveState(meeting);
+  const promoted = new Set(st.promoted);
+  const order = new Map(st.waiting.map((w, i) => [w.id, i + 1]));
   membersForMeeting(members, meeting).forEach((m) => {
     const row = { id: m.id, name: m.name || '이름 없음', gender: m.gender || '' };
     const v = rsvp[m.id];
-    if (v === 'yes') out.yes.push(row);
+    if (v === 'yes' || promoted.has(m.id)) out.yes.push(row);
     else if (v === 'no') out.no.push(row);
+    else if (isWaitValue(v)) out.wait.push({ ...row, order: order.get(m.id) || 0 });
     else out.none.push(row);
   });
+  out.wait.sort((a, b) => a.order - b.order);
   (meeting?.guests || []).forEach((g) => {
     out.guests.push({ id: `g:${g.uid || g.name}`, name: g.name || '게스트', gender: g.gender || '', guest: true });
   });

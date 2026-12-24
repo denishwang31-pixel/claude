@@ -1555,6 +1555,18 @@ console.log('\n[글쓴이 없는 글 — 운영진만 (2026-12-22)]');
     assertFails(setDoc(doc(collection(mem1, 'clubs', CLUB, 'posts')), { type: 'notice', title: 'x', body: 'y', authorId: 'mem1', pinned: false, comments: [] })));
 }
 
+console.log('\n[대기 순번 — 규칙 변경 없이 자기 칸에 (2026-12-24)]');
+{
+  await T('회원이 자기 참석 칸에 대기 값 쓰기 허용',
+    assertSucceeds(updateDoc(doc(mem1, 'clubs', CLUB, 'meetings', 'mt1'), { 'rsvp.mem1': 'wait@1767000000000', 'rsvpBy.mem1': 'mem1' })));
+  await T('회원이 자기 승격(대기 → 참석) 저장 허용',
+    assertSucceeds(updateDoc(doc(mem1, 'clubs', CLUB, 'meetings', 'mt1'), { 'rsvp.mem1': 'yes', 'rsvpBy.mem1': 'mem1' })));
+  await T('회원이 남의 대기를 참석으로 올리기 거부(운영진·서버만)',
+    assertFails(updateDoc(doc(mem1, 'clubs', CLUB, 'meetings', 'mt1'), { 'rsvp.mem2': 'yes', 'rsvpBy.mem2': 'mem2' })));
+  await T('운영진이 대기자를 참석으로 올리기 허용',
+    assertSucceeds(updateDoc(doc(owner, 'clubs', CLUB, 'meetings', 'mt1'), { 'rsvp.mem2': 'yes', 'rsvpBy.mem2': 'mem2' })));
+}
+
 await env.cleanup();
 
 console.log(`\n규칙 테스트: ${pass} 통과 / ${fail} 실패`);

@@ -216,6 +216,18 @@ export const setRsvp = (clubId, meetingId, memberId, value, actorId) =>
     [`rsvpBy.${memberId}`]: actorId || memberId,
   });
 
+/* 대기자 자동 승격 — 자리가 나서 올라간 사람의 값을 'yes' 로(meetingKind.promotionPatch).
+   rsvpBy 는 그 사람 자신으로 둔다: 운영진 이름이 남으면 "운영진이 대신 바꿨다"로 읽힌다.
+   ⚠️ 일반 회원은 자기 칸만 쓸 수 있다(규칙) — 남의 칸이 섞이면 쓰기 전체가 거부되므로 부르는 쪽이 걸러 준다. */
+export const promoteWaiters = (clubId, meetingId, memberIds, actorId) => {
+  const patch = {};
+  (memberIds || []).forEach((id) => {
+    patch[`rsvp.${id}`] = 'yes';
+    patch[`rsvpBy.${id}`] = id === actorId ? actorId : id;
+  });
+  return Object.keys(patch).length ? updateDoc(D(clubId, 'meetings', meetingId), patch) : Promise.resolve();
+};
+
 /* 운영진이 잘못 누른 답을 미응답으로 되돌린다.
    ⚠️ rsvpBy 는 지우지 않고 운영진으로 남긴다 — 비워 두면 서버가 "회원 본인이
       참석을 취소했다"로 읽어 대진 확인 알림을 보낼 수 있다(rsvpAsk.changedAnswers). */

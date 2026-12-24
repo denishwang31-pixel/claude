@@ -7,7 +7,7 @@
        "클럽 운영" 입구 하나로 모은다. 홈에 기능 18개를 늘어놓지 않는다.
      · 아이콘은 전부 벡터(Ionicons), 이모지 없음. */
 import React, { useMemo, useState, useEffect } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, Text, ScrollView, Pressable, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useApp } from '../_layout';
@@ -47,6 +47,8 @@ import {
 import { C, S, R, F, SHADOW } from '../../src/lib/theme';
 import { APP_NAME } from '../../src/lib/constants';
 import { todayYmd, isYmd } from '../../src/lib/today';
+import { isTennis, tennisOnly, kindInfo, capOf, myStatus, joinValue, effectiveState } from '../../src/lib/meetingKind';
+import { upcomingOpens, normalizeBooking, kstNowParts } from '../../src/lib/bookingOpen';
 
 const today = () => todayYmd();
 
@@ -104,7 +106,7 @@ export default function Home() {
   useEffect(() => subServiceStats(setSvc), []);
   useEffect(() => subGear(setAds), []);
 
-  const { stats } = useMemo(() => computeStats(members, meetings), [members, meetings]);
+  const { stats } = useMemo(() => computeStats(members, tennisOnly(meetings)), [members, meetings]);   // 전적은 테니스만
 
   useEffect(() => {
     if (!clubId || !isAdmin) { setPendingJoins(0); return undefined; }
@@ -151,14 +153,17 @@ export default function Home() {
   const moreCount = ordered.length - homeList.length;
 
   const meeting = ordered[0];
-  const w = meeting ? weatherFor(meeting.date, meeting.forecast) : null;
+  /* 날씨(우천)는 테니스 모임만 */
+  const w = meeting && isTennis(meeting) ? weatherFor(meeting.date, meeting.forecast) : null;
+  /* 참석은 정원을 본다 — 꽉 찼으면 대기 순번(meetingKind.joinValue) */
+  const answer = (m, v) => setRsvp(clubId, m.id, me, v === RSVP.YES ? joinValue(m, me) : v, me);
 
   /* 다음 모임의 응답 현황.
      ⚠️ 참석 수에는 게스트를 더한다. 게스트는 rsvp 맵이 아니라 guests 에
         들어 있어서, 빼면 "14명 온다는데 표에는 11명"이 된다. */
   const rsvpVals = Object.values(meeting?.rsvp || {});
-  const yes = meeting
-    ? rsvpVals.filter((v) => v === RSVP.YES).length + (meeting.guests?.length || 0) : 0;
+  /* 자동 승격된 대기자도 참석으로 센다(meetingKind.effectiveState) */
+  const yes = meeting ? effectiveState(meeting).going : 0;
   const noCount = rsvpVals.filter((v) => v === RSVP.NO).length;
   /* 미응답 = 이 코트장 소속 회원 중 아직 답을 안 준 사람.
 
@@ -192,6 +197,20 @@ export default function Home() {
       .slice(0, 3),
     [tournaments, isAdmin],
   );
+
+  /* 3일 안에 열리는 코트 예약(운영진 홈 카드) */
+  const bookingSoon = useMemo(() => {
+    if (!realStaff) return [];
+    const [ny, nt] = kstNowParts();
+    const out = [];
+    (venues || []).forEach((v) => {
+      if (!v?.bookingOpen) return;
+      const url = normalizeBooking(v.bookingOpen)?.url || '';
+      upcomingOpens(v.bookingOpen, ny, nt, meetings.filter((m) => m.venueId === v.id), 3)
+        .forEach((o) => out.push({ ...o, venue: v, url }));
+    });
+    return out.sort((a, b) => a.at - b.at).slice(0, 4);
+  }, [venues, meetings, realStaff]);
 
   const myStat = stats[me];
   const venueName = (id) => venues.find((v) => v.id === id)?.name;
@@ -426,10 +445,17 @@ export default function Home() {
                 {` ${meeting.time || ''}${meeting.endTime ? `~${meeting.endTime}` : ''}`}
               </Text>
               <Text style={{ color: 'rgba(255,255,255,0.68)', fontSize: 13, marginTop: 5, lineHeight: 19 }}>
+                {!isTennis(meeting) ? `${kindInfo(meeting).icon} ${meeting.title || kindInfo(meeting).label} · ` : ''}
                 {meeting.place || venueName(meeting.venueId) || '장소 미정'}
-                {meeting.courts ? ` · ${meeting.courts}코트` : ''}
-                {meeting.rounds ? ` · ${meeting.rounds}타임` : ''}
+                {isTennis(meeting) && meeting.courts ? ` · ${meeting.courts}코트` : ''}
+                {isTennis(meeting) && meeting.rounds ? ` · ${meeting.rounds}타임` : ''}
+                {capOf(meeting) ? ` · 정원 ${capOf(meeting)}명` : ''}
               </Text>
+              {myStatus(meeting, me).status === 'wait' && (
+                <Text style={{ color: '#FCD34D', fontSize: 12.5, fontWeight: '800', marginTop: 4 }}>
+                  {`정원이 차서 대기 ${myStatus(meeting, me).order}번 · 자리가 나면 자동으로 참석이 됩니다`}
+                </Text>
+              )}
 
               {/* 응답 현황 — 분모 없이, 있는 값만 */}
               <View style={{
@@ -463,7 +489,7 @@ export default function Home() {
                   <RsvpRow
                     dark
                     value={myRsvp}
-                    onPick={(v) => setRsvp(clubId, meeting.id, me, v, me)}
+                    onPick={(v) => answer(meeting, v)}
                     options={[
                       { key: RSVP.YES, label: '참석', icon: 'check' },
                       { key: RSVP.NO, label: '불참', icon: 'close' },
@@ -484,9 +510,10 @@ export default function Home() {
                 borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.12)',
               }}>
                 <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12 }}>
-                  {meeting.matches?.length
-                    ? `대진 ${meeting.matches.length}경기 생성됨`
-                    : '대진은 아직 짜이지 않았습니다'}
+                  {!isTennis(meeting) ? (meeting.costPerHead ? `1인 약 ${Number(meeting.costPerHead).toLocaleString()}원` : ' ')
+                    : meeting.matches?.length
+                      ? `대진 ${meeting.matches.length}경기 생성됨`
+                      : '대진은 아직 짜이지 않았습니다'}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <Text style={{ color: C.lime, fontSize: 13, fontWeight: '700' }}>명단 확인</Text>
@@ -512,6 +539,23 @@ export default function Home() {
         </HeroCard>
 
         {/* 다가오는 대회 — 단발성이라 놓치기 쉽다. 다음 모임 바로 다음 자리 */}
+        {/* 코트 예약 오픈 — 3일 안에 열리는 것(운영진만, src/lib/bookingOpen.js). 예약은 대신 하지 않는다 */}
+        {realStaff && bookingSoon.length > 0 && (
+          <Card style={{ marginTop: S.md, backgroundColor: C.infoBg }}>
+            <Text style={[F.bodyBold, { color: C.info }]}>📣 곧 열리는 코트 예약</Text>
+            {bookingSoon.map((o) => (
+              <Pressable key={`${o.venue.id}_${o.ymd}_${o.time}_${o.forDate || ''}`}
+                disabled={!o.url} onPress={() => Linking.openURL(o.url).catch(() => {})}
+                style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                <Text style={{ flex: 1, fontSize: 13, color: C.text }}>
+                  {`${o.venue.name} · ${Number(o.ymd.slice(5, 7))}/${Number(o.ymd.slice(8, 10))} ${o.time}${o.forDate ? ` (${Number(o.forDate.slice(5, 7))}/${Number(o.forDate.slice(8, 10))} 이용분)` : ''}`}
+                </Text>
+                {!!o.url && <Text style={{ fontSize: 12.5, fontWeight: '800', color: C.info }}>예약 페이지 ›</Text>}
+              </Pressable>
+            ))}
+          </Card>
+        )}
+
         {upcomingTournaments.length > 0 && (
           <>
             <SectionTitle right={<Chip tone="outline">{upcomingTournaments.length}건</Chip>}>
@@ -602,16 +646,18 @@ export default function Home() {
             </SectionTitle>
             <Card style={{ paddingVertical: 4 }}>
               {homeList.map((m, i) => {
-                const cnt = Object.values(m.rsvp || {}).filter((v) => v === RSVP.YES).length + (m.guests?.length || 0);
-                // 단식 모임은 코트당 2명이 정원이다
+                /* 참석 수 = 저장 참석 + 자동 승격된 대기자 + 게스트(meetingKind.effectiveState) */
+                const cnt = effectiveState(m).going;
+                // 단식 모임은 코트당 2명이 정원이다 · 테니스가 아니면 정원(없으면 충분으로 본다)
                 const per = m.playMode === 'singles' ? 2 : 4;
-                const enough = cnt >= (m.courts || 1) * per;
+                const enough = isTennis(m) ? cnt >= (m.courts || 1) * per : (capOf(m) ? cnt >= capOf(m) : true);
+                const mst = myStatus(m, me).status;
                 /* ⚠️ 예전에 저장된 '미정'은 "아직 안 정한 것"으로 본다.
                    그래야 [참석]/[불참] 버튼이 다시 나와서 고칠 수 있다.
                    답한 것으로 두면 미정인 채로 영영 갇힌다. */
                 const saved = m.rsvp?.[me];
                 const mine = isAnswered(saved) ? saved : undefined;
-                const going = mine === RSVP.YES;
+                const going = mine === RSVP.YES || mst === 'promoted';
                 const notGoing = mine === RSVP.NO;
                 return (
                   <View key={m.id} style={{
@@ -633,14 +679,17 @@ export default function Home() {
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <Text style={[F.bodyBold, going && { color: C.green }]}>
+                            {!isTennis(m) ? `${kindInfo(m).icon} ` : ''}
                             {m.date.slice(5).replace('-', '.')} ({dowName(m.date)}) {m.time}{m.endTime ? `~${m.endTime}` : ''}
                           </Text>
                           {going && <Chip tone="green">참석</Chip>}
+                          {mst === 'wait' && <Chip tone="warn">{`대기 ${myStatus(m, me).order}번`}</Chip>}
                           {notGoing && <Chip tone="outline">불참</Chip>}
                         </View>
                         <Text style={[F.caption, { marginTop: 2 }]}>
-                          {m.place || venueName(m.venueId) || '장소 미정'} · {m.courts}면 · {m.rounds}타임
-                          {m.matches?.length ? ' · 대진 완료' : ''}
+                          {isTennis(m)
+                            ? `${m.place || venueName(m.venueId) || '장소 미정'} · ${m.courts}면 · ${m.rounds}타임${m.matches?.length ? ' · 대진 완료' : ''}`
+                            : `${m.title || kindInfo(m).label} · ${m.place || '장소 미정'}`}
                         </Text>
                         {/* 투표 마감 — 아직 답하지 않았으면 진하게 */}
                         {(() => {
@@ -667,8 +716,8 @@ export default function Home() {
                        보지만 안 나가는 코트에 참석을 넣으면 그 대진에 잡힌다. */}
                     {mine === undefined && canRsvpSelf(meVal, m) && (
                       <View style={{ flexDirection: 'row', gap: 6, paddingBottom: 11 }}>
-                        <Btn small onPress={() => setRsvp(clubId, m.id, me, RSVP.YES, me)}>참석</Btn>
-                        <Btn small tone="ghost" onPress={() => setRsvp(clubId, m.id, me, RSVP.NO, me)}>불참</Btn>
+                        <Btn small onPress={() => answer(m, RSVP.YES)}>참석</Btn>
+                        <Btn small tone="ghost" onPress={() => answer(m, RSVP.NO)}>불참</Btn>
                       </View>
                     )}
                     {!canRsvpSelf(meVal, m) && mine === undefined && (
@@ -690,12 +739,12 @@ export default function Home() {
                            그 버튼을 초록으로 채워 눈에 띄게 한다 */}
                         <Btn small
                           tone={going || notGoing ? 'primary' : 'ghost'}
-                          onPress={() => setRsvp(clubId, m.id, me, RSVP.YES, me)}>
+                          onPress={() => answer(m, RSVP.YES)}>
                           {going ? '참석 중' : notGoing ? '참석으로 바꾸기' : '참석으로'}
                         </Btn>
                         <Btn small
                           tone="ghost"
-                          onPress={() => setRsvp(clubId, m.id, me, RSVP.NO, me)}>
+                          onPress={() => answer(m, RSVP.NO)}>
                           {notGoing ? '불참 중' : '불참으로'}
                         </Btn>
                       </View>

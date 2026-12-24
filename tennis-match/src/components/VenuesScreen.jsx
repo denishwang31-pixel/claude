@@ -15,6 +15,9 @@ import {
   normalizeCourtNames, courtNameProblems, defaultCourtName,
 } from '../lib/courtNames';
 import { Card, SectionTitle, Chip, Btn, Field } from './ui';
+import {
+  MODES as BOOKING_MODES, LEADS as BOOKING_LEADS, leadLabel as bookingLeadLabel, normalizeBooking, describeBooking,
+} from '../lib/bookingOpen';
 import { C } from '../lib/theme';
 
 const blankVenue = (settings) => ({
@@ -102,6 +105,55 @@ function VenueForm({ draft, setDraft, members, onSubmit, submitLabel, onCancel }
         <Field placeholder="서울 송파구 올림픽로 424" value={draft.addr || ''} onChangeText={(v) => setDraft({ ...draft, addr: v })} />
       </View>
 
+      {/* 코트 예약 오픈 알림(2026-12-24, src/lib/bookingOpen.js) — 오픈 전에 운영진·담당에게 알림.
+          예약을 대신 하지는 않는다. 예약 페이지 주소를 넣으면 알림을 눌렀을 때 그 페이지가 열린다. */}
+      <Text style={{ fontSize: 11, color: C.sub, marginTop: 12, marginBottom: 4 }}>
+        예약 오픈 알림 <Text style={{ color: C.faint }}>(공공 코트 예약이 열리는 때 · 선택)</Text>
+      </Text>
+      {(() => {
+        const b = draft.bookingOpen || {};
+        const setB = (patch) => setDraft({ ...draft, bookingOpen: { time: '10:00', lead: 30, day: 1, daysBefore: 7, ...b, ...patch } });
+        return (
+          <View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              <Chip tone={!b.mode ? 'green' : 'outline'} onPress={() => setDraft({ ...draft, bookingOpen: null })}>알림 없음</Chip>
+              {BOOKING_MODES.map((m) => (
+                <Chip key={m.key} tone={b.mode === m.key ? 'green' : 'outline'} onPress={() => setB({ mode: m.key })}>{m.label}</Chip>
+              ))}
+            </View>
+            {!!b.mode && (
+              <>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, color: C.sub, marginBottom: 4 }}>{b.mode === 'monthly' ? '매월 며칠' : '이용일 며칠 전'}</Text>
+                    <Field keyboardType="number-pad" suffix={b.mode === 'monthly' ? '일' : '일 전'}
+                      value={String(b.mode === 'monthly' ? (b.day ?? 1) : (b.daysBefore ?? 7))}
+                      onChangeText={(t) => setB(b.mode === 'monthly' ? { day: t.replace(/[^0-9]/g, '') } : { daysBefore: t.replace(/[^0-9]/g, '') })} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, color: C.sub, marginBottom: 4 }}>오픈 시각</Text>
+                    <Field placeholder="10:00" value={b.time || ''} onChangeText={(t) => setB({ time: t })} />
+                  </View>
+                </View>
+                <Text style={{ fontSize: 11, color: C.sub, marginTop: 8, marginBottom: 4 }}>미리 알림</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {BOOKING_LEADS.map((l) => (
+                    <Chip key={l} tone={Number(b.lead ?? 30) === l ? 'green' : 'outline'} onPress={() => setB({ lead: l })}>{bookingLeadLabel(l)}</Chip>
+                  ))}
+                </View>
+                <Text style={{ fontSize: 11, color: C.sub, marginTop: 8, marginBottom: 4 }}>예약 페이지 주소 (선택)</Text>
+                <Field placeholder="https://" autoCapitalize="none" keyboardType="url" value={b.url || ''} onChangeText={(t) => setB({ url: t })} />
+                <Text style={{ fontSize: 11, color: normalizeBooking(b) ? C.green2 : C.danger, marginTop: 6, lineHeight: 16 }}>
+                  {normalizeBooking(b)
+                    ? `→ ${describeBooking(b)}${b.mode === 'before' ? ' (이 코트장의 테니스 모임 날짜로 계산)' : ''}`
+                    : '오픈 시각을 10:00 처럼 적어 주세요'}
+                </Text>
+              </>
+            )}
+          </View>
+        );
+      })()}
+
       {timeOk && (
         <Text style={{ fontSize: 11, color: C.green2, marginTop: 8 }}>
           → {draft.startTime}~{draft.endTime} · {draft.courts}면 · {rounds}타임 (한 타임 최대 {(Number(draft.courts) || 0) * 4}명)
@@ -181,6 +233,7 @@ export function Venues({ clubId, club, venues, members, isAdmin, flash }) {
     roundMinutes: normalizeRoundMinutes(d.roundMinutes),
     leadId: d.leadId || null,
     addr: (d.addr || '').trim(),
+    bookingOpen: normalizeBooking(d.bookingOpen),   // 예약 오픈 알림(없으면 null)
     };
   };
 
@@ -230,6 +283,11 @@ export function Venues({ clubId, club, venues, members, isAdmin, flash }) {
                   </Chip>
                 </View>
                 <VenueOverrideBadges club={club} venue={v} />
+                {!!describeBooking(v.bookingOpen) && (
+                  <Text style={{ fontSize: 11.5, color: C.info, marginTop: 6, fontWeight: '700' }}>
+                    {`📣 예약 ${describeBooking(v.bookingOpen)}`}
+                  </Text>
+                )}
               </View>
               {isAdmin && (
                 <View style={{ gap: 6 }}>

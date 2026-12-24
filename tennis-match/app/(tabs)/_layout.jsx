@@ -7,7 +7,9 @@
       기존 칸 안에 넣을 수 있는지부터 본다.
    탭 아이콘은 이모지가 아니라 Ionicons 벡터 — 선택 시 채워진 형태로 바뀐다. */
 import React, { useEffect } from 'react';
-import { Tabs } from 'expo-router';
+import { Linking } from 'react-native';
+import { Tabs, useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import { useApp } from '../_layout';
 import { registerPushToken } from '../../src/lib/notifications';
 import { Icon } from '../../src/components/Icon';
@@ -24,6 +26,27 @@ export default function TabsLayout() {
   useEffect(() => {
     if (clubId && me) registerPushToken(clubId, me);
   }, [clubId, me]);
+
+  /* 알림을 누르면 그 일이 있는 곳으로(2026-12-24)
+     · 코트 예약 오픈 — 예약 페이지 주소가 있으면 그 페이지(예약은 대신 하지 않는다)
+     · 모임·대기 승격 — 일정 화면 */
+  const router = useRouter();
+  useEffect(() => {
+    let sub;
+    try {
+      sub = Notifications.addNotificationResponseReceivedListener((res) => {
+        const data = res?.notification?.request?.content?.data || {};
+        if (data.type === 'bookingOpen' && /^https?:\/\//i.test(String(data.url || ''))) {
+          Linking.openURL(String(data.url)).catch(() => {});
+          return;
+        }
+        if (data.meetingId && ['meeting', 'waitPromoted', 'rsvpAsk', 'canceled'].includes(data.type)) {
+          router.push({ pathname: '/(tabs)/schedule', params: { meetingId: String(data.meetingId) } });
+        }
+      });
+    } catch (e) { sub = null; }
+    return () => { try { sub?.remove?.(); } catch (e) { /* 무시 */ } };
+  }, [router]);
 
   return (
     <Tabs

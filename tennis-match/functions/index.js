@@ -38,6 +38,8 @@ const { inviteMessage, responseMessage } = require('./clubMatch');
 const { scorePushPlan, scorePushText } = require('./scoreReport');
 const { onRequest } = require('firebase-functions/v2/https');
 const rsvpLinkLib = require('./rsvpLink');
+const meetingKind = require('./meetingKind');
+const bookingLib = require('./bookingOpen');
 const mergeLib = require('./mergeMember');
 const socialAuthLib = require('./socialAuth');
 const {
@@ -123,7 +125,9 @@ exports.onMeetingCreated = onDocumentCreated({ ...REGION, document: 'clubs/{club
   const mt = event.data?.data();
   if (!mt) return;
   const tokens = await clubTokens(event.params.clubId, (m) => m.status === '활동');
-  await sendPush(tokens, '📅 새 모임 등록', `${mt.date} ${mt.time || ''} · ${mt.place || ''} — 참석 여부를 알려주세요!`, { type: 'meeting', meetingId: event.params.meetingId });
+  /* 회식·일반 모임은 제목과 종류로(2026-12-24, meetingKind.js) */
+  const msg = meetingKind.newMeetingText(mt);
+  await sendPush(tokens, msg.title, msg.body, { type: 'meeting', meetingId: event.params.meetingId });
 });
 
 /* ---------------- 2) 모임 갱신 → 대진 발표 / 우천 취소 ---------------- */
@@ -140,8 +144,47 @@ exports.onMeetingUpdated = onDocumentUpdated({ ...REGION, document: 'clubs/{club
   // 우천/기타 취소
   if (!before.canceled && after.canceled) {
     const tokens = await clubTokens(clubId, (m) => m.status === '활동');
-    await sendPush(tokens, '🌧 모임 취소', `${after.date} 모임이 취소되었습니다.`, { type: 'canceled', meetingId });
+    await sendPush(tokens, meetingKind.isTennis(after) ? '🌧 모임 취소' : '📢 모임 취소',
+      `${after.date} ${meetingKind.isTennis(after) ? '' : `${after.title || ''} `}모임이 취소되었습니다.`, { type: 'canceled', meetingId });
     return;
+  }
+
+  /* 정원·대기자 자동 승격(2026-12-24, meetingKind.js)
+     1) 자리가 났는데 아직 대기('wait@시각')로 저장된 사람이 있으면 'yes' 로 바꿔 적고 끝낸다.
+        이 쓰기가 다시 이 함수를 부르고, 그때 2)가 알림을 보낸다(같은 일을 두 번 하지 않게).
+     2) 대기 → 참석으로 바뀐 사람에게 「참석 확정」, 운영진에게 한 통으로 묶어 알린다.
+        앱(운영진·본인)이 먼저 바꿔 적어도 2)는 똑같이 동작한다. */
+  if (!after.canceled) {
+    const patch = meetingKind.promotionPatch(after);
+    const ids = Object.keys(patch);
+    if (ids.length) {
+      const upd = {};
+      ids.forEach((id) => { upd[`rsvp.${id}`] = 'yes'; upd[`rsvpBy.${id}`] = id; });
+      await event.data.after.ref.update(upd).catch((e) => logger.warn('대기 승격 실패', String(e && e.message || e)));
+      return;
+    }
+    const up = meetingKind.promotedBetween(before, after);
+    if (up.length) {
+      try {
+        const memberSnap = await db.collection('clubs').doc(clubId).collection('members').get();
+        const byId = {};
+        const staff = [];
+        memberSnap.docs.forEach((d) => {
+          const m = d.data();
+          byId[d.id] = m;
+          if (isStaffM(m) && m.pushToken && !up.includes(d.id)) staff.push(m.pushToken);
+        });
+        const label = meetingKind.isTennis(after) ? '모임' : (after.title || meetingKind.KIND_LABEL[meetingKind.kindOf(after)]);
+        const mine = up.map((id) => byId[id] && byId[id].pushToken).filter(Boolean);
+        await sendPush(mine, '✅ 대기에서 참석 확정',
+          `${after.date} ${after.time || ''} ${label} — 자리가 나서 참석으로 확정됐습니다. 못 가면 앱에서 불참으로 바꿔 주세요.`,
+          { type: 'waitPromoted', meetingId });
+        const names = up.map((id) => (byId[id] && byId[id].name) || '').filter(Boolean);
+        await sendPush(staff, '👥 대기자 자동 참석',
+          `${after.date} ${label} — ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` 외 ${names.length - 3}명` : ''} 대기에서 참석으로 올라갔습니다.`,
+          { type: 'waitPromoted', meetingId });
+      } catch (e) { logger.warn('대기 승격 알림 실패', String(e && e.message || e)); }
+    }
   }
 
   /* 참석을 바꾼 사람 → 운영진에게. 단, **정말 급한 것만**.
@@ -576,6 +619,60 @@ exports.onApplicantConfirmed = onDocumentUpdated({ ...REGION, document: 'guestPo
 const seoulToday = () =>
   new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 
+/* ---------------- 코트 예약 오픈 알림 (2026-12-24, src/lib/bookingOpen.js) ----------------
+   10분마다 코트장별 오픈 일정(매월 ○일 ○시 / 이용일 ○일 전 ○시)을 보고, 알림 시각(오픈 − lead)이
+   지난 10분 안에 든 것을 그 코트장 담당·운영진에게 보낸다. 예약은 대신 하지 않는다 — 주소만 알림에 담는다.
+   같은 알림을 두 번 보내지 않게 클럽 meta/bookingReminders 에 보낸 것을 적는다(60일 지나면 지운다). */
+exports.bookingOpenReminder = onSchedule(
+  { ...REGION, schedule: 'every 10 minutes', timeZone: 'Asia/Seoul' },
+  async () => {
+    const [ny, nt] = bookingLib.kstNowParts();
+    const to = bookingLib.stamp(ny, nt);
+    const from = to - 10;
+    const clubs = await db.collection('clubs').get();
+    for (const club of clubs.docs) {
+      try {
+        const venues = (await club.ref.collection('venues').get()).docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((v) => bookingLib.normalizeBooking(v.bookingOpen));
+        if (!venues.length) continue;
+        const metaRef = club.ref.collection('meta').doc('bookingReminders');
+        const sent = ((await metaRef.get()).data() || {}).sent || {};
+        let members = null;
+        let meetings = null;
+        const marks = {};
+        for (const v of venues) {
+          let list = [];
+          if (v.bookingOpen.mode === 'before') {
+            if (!meetings) {
+              const until = bookingLib.addDays(ny, 100);
+              meetings = (await club.ref.collection('meetings').where('date', '>=', ny).where('date', '<=', until).get())
+                .docs.map((d) => d.data());
+            }
+            list = meetings.filter((m) => m.venueId === v.id);
+          }
+          const due = bookingLib.dueReminders(v.bookingOpen, from, to, list)
+            .filter((o) => !sent[`${v.id}_${o.key}`]);
+          if (!due.length) continue;
+          if (!members) members = (await club.ref.collection('members').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+          const tokens = bookingLib.reminderTargets(members, v, isStaffM).map((m) => m.pushToken).filter(Boolean);
+          for (const o of due) {
+            const msg = bookingLib.reminderText(v.name, o, v.bookingOpen);
+            await sendPush(tokens, msg.title, msg.body,
+              { type: 'bookingOpen', venueId: v.id, url: bookingLib.normalizeBooking(v.bookingOpen).url || '' });
+            marks[`${v.id}_${o.key}`] = to;
+          }
+        }
+        if (Object.keys(marks).length) {
+          const keep = {};
+          Object.entries({ ...sent, ...marks }).forEach(([k, at]) => { if (to - Number(at) < 60 * 1440) keep[k] = at; });
+          await metaRef.set({ sent: keep }, { merge: false });
+        }
+      } catch (e) { logger.warn('예약 오픈 알림 실패', club.id, String(e && e.message || e)); }
+    }
+  },
+);
+
 exports.dailyFeeDunning = onSchedule(
   { ...REGION, schedule: '0 9 * * *', timeZone: 'Asia/Seoul' },
   async () => {
@@ -731,7 +828,8 @@ exports.updateForecasts = onSchedule(
 
       for (const mdoc of meetings.docs) {
         const mt = mdoc.data();
-        if (mt.canceled) continue;
+        /* 우천 알림은 테니스 모임만 — 회식·일반 모임은 실내일 수 있다(meetingKind.js) */
+        if (mt.canceled || !meetingKind.isTennis(mt)) continue;
         // 모임 자체 좌표 우선, 없으면 코트 DB에서 장소명 매칭
         let { lat, lng } = mt;
         if (!lat || !lng) {

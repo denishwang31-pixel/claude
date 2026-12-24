@@ -35,7 +35,8 @@ import {
   DEFAULT_SETTINGS, roundsFromSettings, describeSettings,
   REPEAT_TYPES, expandRecurrence, dowName,
 } from '../../src/lib/schedule';
-import { RSVP, SURFACES, END_SCORES } from '../../src/lib/constants';
+import { RSVP, SURFACES, END_SCORES, canSeeFeesMember } from '../../src/lib/constants';
+import { SettleSheet } from '../../src/components/SettleSheet';
 import {
   makeToken, validToken, linkUrl, shareMessage, offlineTargets, answeredViaLink, offlineUnanswered,
 } from '../../src/lib/rsvpLink';
@@ -49,6 +50,10 @@ import {
 } from '../../src/components/ui';
 import { C, S, R, F } from '../../src/lib/theme';
 import { todayYmd } from '../../src/lib/today';
+import {
+  KIND as MKIND, MEETING_KINDS, kindOf, kindInfo, isTennis, capOf, suggestCapacity,
+  myStatus, joinValue, settlementDraft,
+} from '../../src/lib/meetingKind';
 
 const today = () => todayYmd();
 /* 한국 시각 [YYYY-MM-DD, HH:MM] — 투표 마감이 지났는지 볼 때(서버와 같은 기준) */
@@ -99,11 +104,13 @@ export default function Schedule() {
   } = useClub(clubId, me, { viewMode });
   const { venueId, setVenueId } = useVenueScope(scopeVenues);
   const settings = { ...DEFAULT_SETTINGS, ...(club?.settings || {}) };
+  const canFees = canSeeFeesMember(meVal);   // 정산(duesPools)은 회장·총무만 만든다(규칙)
   const [nd, setNd] = useState(null);
   const [open, setOpen] = useState(false);   // 등록 폼 펼침
   const [editing, setEditing] = useState(null);  // 수정 중인 모임
   const [expanded, setExpanded] = useState(null);   // 명단을 펼친 모임
   const [toast, setToast] = useState(null);
+  const [settle, setSettle] = useState(null);   // [정산 만들기] 초안(meetingKind.settlementDraft)
   const [ads, setAds] = useState([]);
   /* 목록 ↔ 달력. 기본은 목록 — 지금까지 쓰던 화면이 그대로 열려야 한다.
      달력은 "이번 달에 뭐가 몇 개 있나"를 볼 때 넘어가는 곳이다. */
@@ -120,6 +127,8 @@ export default function Schedule() {
      라우터 파라미터로 넘기던 것을 옮긴 이유는 app/_layout.jsx 주석 참고. */
 
   const blank = () => ({
+    kind: MKIND.TENNIS,     // 모임 종류(2026-12-24) — 테니스·회식·일반 모임
+    title: '', costPerHead: '', capacity: '', memo: '',
     date: '', time: settings.startTime, endTime: settings.endTime, place: '',
     courts: String(settings.courts),
     rounds: String(roundsFromSettings(settings)),
@@ -506,6 +515,11 @@ export default function Schedule() {
   const startEdit = (mt) => {
     setEditing(mt);
     setNd({
+      kind: kindOf(mt),
+      title: mt.title || '',
+      costPerHead: mt.costPerHead ? String(mt.costPerHead) : '',
+      capacity: capOf(mt) ? String(capOf(mt)) : '',
+      memo: mt.memo || '',
       date: mt.date,
       time: mt.time || settings.startTime,
       /* 예전에 만든 모임에는 endTime 이 없다. 그때는 코트장/클럽 설정의
@@ -525,6 +539,18 @@ export default function Schedule() {
     setOpen(true);
   };
 
+  /* 종류별 칸 — 테니스가 아니면 면수·타임·점수·표면·랭킹을 저장하지 않는다(meetingKind.js) */
+  const kindFields = () => {
+    const tennis = nd.kind === MKIND.TENNIS;
+    return {
+      kind: nd.kind || MKIND.TENNIS,
+      title: String(nd.title || '').trim(),
+      memo: String(nd.memo || '').trim(),
+      costPerHead: Math.max(0, Math.round(Number(nd.costPerHead) || 0)),
+      capacity: capOf({ capacity: nd.capacity }),
+      ...(tennis ? {} : { ranked: false, venueId: null }),
+    };
+  };
   const editPatch = () => ({
     time: nd.time,
     endTime: nd.endTime || '',
@@ -536,6 +562,7 @@ export default function Schedule() {
     endScore: nd.endScore || 6,
     ranked: nd.ranked !== false,
     rsvpDeadlineDays: nd.rsvpDeadlineDays ?? null,
+    ...kindFields(),
   });
 
   const saveEditOne = async () => {
@@ -608,7 +635,9 @@ export default function Schedule() {
       endScore: nd.endScore || 6,
       ranked: nd.ranked !== false,
       rsvpDeadlineDays: nd.rsvpDeadlineDays ?? null,
+      ...kindFields(),
     };
+    if (nd.kind !== MKIND.TENNIS && !String(nd.title || '').trim()) return flash('모임 제목을 적어 주세요');
     /* ⚠️ 같은 날 · 같은 시간 · 같은 코트장 모임은 다시 만들지 않는다.
           정기 일정을 두 번 등록해 10/11 06:00 이 두 장 생긴 적이 있다(앱 주인).
           등록 버튼을 두 번 눌러도 한 번만 들어가게 saving 으로 막는다. */
@@ -671,7 +700,11 @@ export default function Schedule() {
      모양의 카드가 나오면 같은 모임인지 알아보기 어렵다. 그리고
      참석 투표 같은 것을 두 벌 관리하게 된다. */
   const meetingCard = (mt) => {
-            const w = weatherFor(mt.date, mt.forecast);
+            const tennis = isTennis(mt);
+            const kinfo = kindInfo(mt);
+            const ms = myStatus(mt, me);
+            /* 날씨(우천)는 테니스만 — 회식·일반 모임엔 띄우지 않는다 */
+            const w = tennis ? weatherFor(mt.date, mt.forecast) : null;
             const sum = rsvpSummary(members, mt);
             const mine = mt.rsvp?.[me];
             const canMine = canRsvpSelf(meVal, mt);
@@ -702,14 +735,30 @@ export default function Schedule() {
                         {other ? '다른 코트장' : '내 코트'}
                       </Text>
                     )}
-                    <Text style={{ fontWeight: '700', fontSize: 15, color: other ? C.sub : C.text }}>
+                    {/* 모임 종류 — 테니스가 아니면 아이콘·색 이름표와 제목 */}
+                    {!tennis && (
+                      <Text style={{
+                        alignSelf: 'flex-start', fontSize: 10.5, fontWeight: '800', marginBottom: 4,
+                        paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, overflow: 'hidden',
+                        color: kinfo.color, backgroundColor: kinfo.bg,
+                      }}>{`${kinfo.icon} ${kinfo.label}`}</Text>
+                    )}
+                    {!tennis && !!mt.title && (
+                      <Text style={{ fontWeight: '800', fontSize: 15.5, color: C.text, marginBottom: 2 }}>{mt.title}</Text>
+                    )}
+                    <Text style={{ fontWeight: '700', fontSize: tennis ? 15 : 13.5, color: other ? C.sub : C.text }}>
                       {Number(mt.date.slice(5, 7))}/{Number(mt.date.slice(8, 10))}({dowName(mt.date)}) {mt.time}{mt.endTime ? `~${mt.endTime}` : ''}
-                      {mt.canceled ? ' · 우천취소' : ''}
+                      {mt.canceled ? (tennis ? ' · 우천취소' : ' · 취소') : ''}
                     </Text>
                     <Text style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>
-                      {venueNameOf(mt) || mt.place || '장소 미정'} · 코트 {mt.courts}면 · {mt.rounds}타임
-                      {mt.recurring ? ' · 정기' : ''}
+                      {tennis
+                        ? `${venueNameOf(mt) || mt.place || '장소 미정'} · 코트 ${mt.courts}면 · ${mt.rounds}타임${mt.recurring ? ' · 정기' : ''}`
+                        : [mt.place || '장소 미정', mt.costPerHead ? `1인 약 ${Number(mt.costPerHead).toLocaleString()}원` : ''].filter(Boolean).join(' · ')}
+                      {capOf(mt) ? ` · 정원 ${capOf(mt)}명` : ''}
                     </Text>
+                    {!tennis && !!mt.memo && (
+                      <Text style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>{mt.memo}</Text>
+                    )}
                   </View>
                   {w && (
                     <View style={{ alignItems: 'center' }}>
@@ -734,19 +783,35 @@ export default function Schedule() {
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                         {RSVP_OPTS.map(([v, label]) => (
                           <Pressable key={v}
-                            onPress={() => { setRsvp(clubId, mt.id, me, v, me); flash(`${label} 처리`); }}
+                            onPress={() => {
+                              /* 참석은 정원을 본다 — 꽉 찼으면 대기 순번(meetingKind.joinValue) */
+                              const val = v === RSVP.YES ? joinValue(mt, me) : v;
+                              setRsvp(clubId, mt.id, me, val, me);
+                              flash(val === RSVP.YES || v !== RSVP.YES ? `${label} 처리` : '정원이 차서 대기 명단에 올렸습니다. 자리가 나면 자동으로 참석이 됩니다');
+                            }}
                             style={{
                               flex: 1, paddingVertical: 8, borderRadius: 12, alignItems: 'center',
-                              backgroundColor: mine === v ? C.green : '#f5f5f4',
+                              backgroundColor: (v === RSVP.YES ? (ms.status === 'yes' || ms.status === 'promoted' || ms.status === 'wait') : mine === v)
+                                ? (v === RSVP.YES && ms.status === 'wait' ? '#B45309' : C.green) : '#f5f5f4',
                             }}>
-                            <Text style={{ fontWeight: '700', fontSize: 13, color: mine === v ? '#fff' : C.sub }}>
-                              {label}
+                            <Text style={{ fontWeight: '700', fontSize: 13, color: (v === RSVP.YES ? ms.status !== 'no' && ms.status !== 'none' : mine === v) ? '#fff' : C.sub }}>
+                              {v === RSVP.YES && ms.status === 'wait' ? `대기 ${ms.order}번` : label}
                             </Text>
                           </Pressable>
                         ))}
                       </View>
                     ) : !!blocked && !other && (
                       <Text style={{ fontSize: 11, color: C.faint, marginTop: 10 }}>{blocked}</Text>
+                    )}
+                    {canMine && ms.status === 'wait' && (
+                      <Text style={{ fontSize: 11.5, color: '#B45309', fontWeight: '700', marginTop: 6 }}>
+                        {`정원이 차서 대기 ${ms.order}번입니다(대기 ${ms.of}명). 참석자가 취소하면 순서대로 자동 참석이 되고 알림이 갑니다.`}
+                      </Text>
+                    )}
+                    {canMine && ms.status === 'promoted' && (
+                      <Text style={{ fontSize: 11.5, color: C.green, fontWeight: '700', marginTop: 6 }}>
+                        자리가 나서 대기에서 참석으로 확정됐습니다
+                      </Text>
                     )}
                     {quiet && (
                       <Text style={{ fontSize: 11, color: C.faint, marginTop: 6 }}>내 참석 대상이 아닌 모임입니다</Text>
@@ -768,7 +833,8 @@ export default function Schedule() {
 
                     {/* 현황 한 줄 — 명단을 안 그려도 상태를 안다 */}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}>
-                      <Chip tone="green">참석 {sum.going}</Chip>
+                      <Chip tone="green">{sum.cap ? `참석 ${sum.going}/${sum.cap}` : `참석 ${sum.going}`}</Chip>
+                      {sum.wait > 0 && <Chip tone="warn">대기 {sum.wait}</Chip>}
                       <Chip tone="default">불참 {sum.no}</Chip>
                       {sum.none > 0 && <Chip tone="warn">미응답 {sum.none}</Chip>}
                       <View style={{ flex: 1 }} />
@@ -781,7 +847,8 @@ export default function Schedule() {
 
                     {/* 대진으로 — 명단을 확인·확정한 다음 이 모임의 대진으로 바로 간다.
                        예전엔 홈에서 모임을 누르면 명단 확인 없이 대진으로 넘어갔다(앱 주인). */}
-                    {(isAdmin || mt.matches?.length > 0) && (
+                    {/* 대진은 테니스만 */}
+                    {tennis && (isAdmin || mt.matches?.length > 0) && (
                       <Pressable
                         onPress={() => router.push({ pathname: '/(tabs)/match', params: { meetingId: mt.id } })}
                         style={({ pressed }) => ({
@@ -814,6 +881,7 @@ export default function Schedule() {
                             <>
                               <RsvpGroup tone="yes" label="참석" people={[...g.yes, ...g.guests]}
                                 empty="아직 참석자가 없습니다" />
+                              {g.wait.length > 0 && <RsvpGroup tone="none" label="대기(순번)" people={g.wait.map((p) => ({ ...p, name: `${p.order}. ${p.name}` }))} />}
                               {g.no.length > 0 && <RsvpGroup tone="no" label="불참" people={g.no} />}
                               {g.none.length > 0 && <RsvpGroup tone="none" label="미응답" people={g.none} />}
                             </>
@@ -842,6 +910,16 @@ export default function Schedule() {
                                 투표 요청
                               </Btn>
                             </View>
+
+                            {/* 모임 뒤 정산 — 참석자 1/N 일회성 정산(회비 관리 › 일회성 정산에 생긴다). 회장·총무만 */}
+                            {canFees && (
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                                <Text style={{ flex: 1, fontSize: 10.5, color: C.faint }}>
+                                  {`참석자 ${sum.going - sum.guests}명에게 1/N 정산을 만듭니다`}
+                                </Text>
+                                <Btn small tone="ghost" onPress={() => setSettle(settlementDraft(mt, nameOf))}>정산 만들기</Btn>
+                              </View>
+                            )}
 
                             {/* 앱 없는 회원에게 — 투표 요청(푸시)은 앱이 있어야 닿는다 */}
                             {offlineTargets(members, mt).length > 0 && (
@@ -1203,11 +1281,30 @@ export default function Schedule() {
               keyboardShouldPersistTaps="handled"
             >
               {!!nd && (<>
+                {/* 모임 종류 — 테니스가 아니면 면수·타임·점수는 숨긴다 */}
+                <Label>모임 종류</Label>
+                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 12 }}>
+                  {MEETING_KINDS.map((k) => (
+                    <Chip key={k.key} tone={nd.kind === k.key ? 'green' : 'outline'}
+                      onPress={() => setNd({ ...nd, kind: k.key })}>{`${k.icon} ${k.label}`}</Chip>
+                  ))}
+                </View>
+
+                {nd.kind !== MKIND.TENNIS && (
+                  <>
+                    <Label>모임 제목</Label>
+                    <Field placeholder={nd.kind === MKIND.DINNER ? '예: 송년 회식' : '예: 정기 총회'} value={nd.title}
+                      onChangeText={(t) => setNd({ ...nd, title: t })} />
+                  </>
+                )}
+
+                {nd.kind === MKIND.TENNIS && (
                 <Text style={{ fontSize: 11, color: C.faint, marginBottom: 10 }}>
                   클럽 기본: {describeSettings(settings)}
                 </Text>
+                )}
 
-                {venues.length > 0 && (
+                {nd.kind === MKIND.TENNIS && venues.length > 0 && (
                   <View style={{ marginBottom: 12 }}>
                     <Label hint="선택하면 면수·시간이 자동 입력됩니다">코트장</Label>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -1253,6 +1350,7 @@ export default function Schedule() {
                     })} />
                   </View>
                 </View>
+                {nd.kind === MKIND.TENNIS && (<>
                 <Text style={{ fontSize: 11.5, color: C.faint, marginTop: 5, lineHeight: 17 }}>
                   한 타임 {roundMin}분 기준으로 타임 수가 자동 계산됩니다.
                   아래에서 직접 고칠 수도 있습니다.
@@ -1299,11 +1397,43 @@ export default function Schedule() {
                     <Field keyboardType="number-pad" value={nd.rounds} onChangeText={(t) => setNd({ ...nd, rounds: t })} />
                   </View>
                 </View>
+                </>)}
 
                 <View style={{ marginTop: 12 }}>
                   <Label>장소</Label>
-                  <Field placeholder="예: 올림픽공원 테니스장" value={nd.place} onChangeText={(t) => setNd({ ...nd, place: t })} />
+                  <Field placeholder={nd.kind === MKIND.TENNIS ? '예: 올림픽공원 테니스장' : '예: 역 앞 고깃집'} value={nd.place} onChangeText={(t) => setNd({ ...nd, place: t })} />
                 </View>
+
+                {nd.kind !== MKIND.TENNIS && (
+                  <View style={{ marginTop: 12 }}>
+                    <Label hint="선택 · 모임 뒤 [정산 만들기]에 제안 금액으로 들어갑니다">1인 예상 금액</Label>
+                    <Field keyboardType="number-pad" placeholder="예: 30000" suffix="원" value={nd.costPerHead}
+                      onChangeText={(t) => setNd({ ...nd, costPerHead: t.replace(/[^0-9]/g, '') })} />
+                  </View>
+                )}
+
+                {/* 정원 — 비우면 무제한. 차면 그다음부터 대기 순번(meetingKind.js) */}
+                <View style={{ marginTop: 12 }}>
+                  <Label hint="비우면 무제한 · 차면 대기 순번 → 취소가 나면 자동으로 올라갑니다">정원</Label>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <Field keyboardType="number-pad" placeholder="무제한" suffix="명" value={nd.capacity}
+                        onChangeText={(t) => setNd({ ...nd, capacity: t.replace(/[^0-9]/g, '') })} />
+                    </View>
+                    {nd.kind === MKIND.TENNIS && suggestCapacity(nd.courts) && String(suggestCapacity(nd.courts)) !== nd.capacity && (
+                      <Chip tone="outline" onPress={() => setNd({ ...nd, capacity: String(suggestCapacity(nd.courts)) })}>
+                        {`면수×4 = ${suggestCapacity(nd.courts)}명`}
+                      </Chip>
+                    )}
+                  </View>
+                </View>
+
+                {nd.kind !== MKIND.TENNIS && (
+                  <View style={{ marginTop: 12 }}>
+                    <Label hint="선택">메모</Label>
+                    <Field placeholder="예: 2차 있음 · 주차 가능" value={nd.memo} onChangeText={(t) => setNd({ ...nd, memo: t })} />
+                  </View>
+                )}
 
                 {/* 참석 투표 마감 — 모임 며칠 전까지 답을 받을지. 비우면 클럽 설정(더보기 › 클럽 설정)을 따른다.
                    홈·일정 카드에 'D-2 · 10/3(금) 12:00까지'로 보이고, 자동 요청 알림에도 적힌다. */}
@@ -1391,6 +1521,7 @@ export default function Schedule() {
       )}
 
       {sheet.node}
+      <SettleSheet clubId={clubId} draft={settle} onClose={() => setSettle(null)} flash={flash} />
 
       {/* [＋ 새 모임] — 모임 / 클럽 대회 고르기 */}
       <Modal visible={chooser} transparent animationType="fade" onRequestClose={() => setChooser(false)}>

@@ -10,6 +10,7 @@ import { useBottomPad } from '../../src/hooks/useBottomPad';
 import { useClub } from '../../src/hooks/useClub';
 import { useVenueScope } from '../../src/hooks/useVenueScope';
 import { useBackHandler } from '../../src/hooks/useBackHandler';
+import { tennisOnly } from '../../src/lib/meetingKind';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import {
   generateMatchesV5, collectPastPairs, diagnoseRoster, describeShortage, roundTypeChoices, REST_SCORE_LABEL, REST_SCORE_HELP, guestNeed,
@@ -115,7 +116,8 @@ export default function Match() {
   /* 내가 볼 수 있는 코트장 범위 안의 모임만 */
   const scopeIds = useMemo(() => scopeVenues.map((v) => v.id), [scopeVenues]);
   const candidates = useMemo(() => {
-    const list = meetings.filter((m) => !m.canceled && m.date >= today());
+    /* 대진은 테니스 모임만 — 회식·일반 모임은 빼고(meetingKind.js) */
+    const list = tennisOnly(meetings).filter((m) => !m.canceled && m.date >= today());
     const inScope = list.filter((m) => (!m.venueId ? true : scopeIds.includes(m.venueId)));
     return (venueId ? inScope.filter((m) => m.venueId === venueId) : inScope)
       .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
@@ -361,7 +363,7 @@ export default function Match() {
      자주 빠지던 사람이 모처럼 나왔을 때 더 뛰게 해야 다시 나온다.
      기록이 없으면 넘기지 않는다(엔진이 중간값으로 본다). */
   const attRates = useMemo(() => {
-    const { stat } = attendanceStats(members, meetings);
+    const { stat } = attendanceStats(members, tennisOnly(meetings));
     const out = {};
     Object.entries(stat).forEach(([id, s]) => {
       if (s.rate !== null && s.rate !== undefined) out[id] = s.rate;

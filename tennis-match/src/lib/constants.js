@@ -282,7 +282,8 @@ export const RSVP_CHOICES = [RSVP.YES, RSVP.NO];
 export const isLegacyMaybe = (v) => v === RSVP.MAYBE;
 
 /** 답을 한 것으로 볼 값인가 ('미정'은 아니다) */
-export const isAnswered = (v) => v === RSVP.YES || v === RSVP.NO;
+/* 대기(정원 초과 — 'wait@시각', src/lib/meetingKind.js)도 답한 것으로 본다: 투표 요청을 또 보내지 않는다 */
+export const isAnswered = (v) => v === RSVP.YES || v === RSVP.NO || (typeof v === 'string' && v.startsWith('wait@'));
 
 /** 게스트 신청 상태 */
 export const GUEST_STATUS = { APPLIED: 'applied', CONFIRMED: 'confirmed' };
