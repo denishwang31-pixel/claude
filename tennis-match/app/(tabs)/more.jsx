@@ -12,7 +12,7 @@ import { computeStats } from '../../src/lib/matchmaking';
 import { logout, getMyProfile } from '../../src/lib/auth';
 import {
   subJoinRequests, subFeeAliases, subDunningLog, subExpenses,
-  subHandoverHistory, loadAllFees, subFeeClaims, subDuesPools,
+  subHandoverHistory, loadAllFees, subFeeClaims, subDuesPools, tryAutoConfirm,
 } from '../../src/lib/firestore';
 import { JOIN_STATUS, normalizeRole, SCREEN, VIEW_MODES } from '../../src/lib/constants';
 import { feeRule } from '../../src/lib/scope';
@@ -50,6 +50,7 @@ import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { Card, SectionTitle, Chip, Btn, ListRow, Badge } from '../../src/components/ui';
 import { C, F } from '../../src/lib/theme';
 import { successionPlan, successionText } from '../../src/lib/accountDelete';
+import { paySettings } from '../../src/lib/pay';
 
 /* 어디서 들어왔는지(from) → 뒤로가기가 갈 곳.
    진입점을 새로 만들 때 여기에 한 줄만 추가하면 된다. */
@@ -267,6 +268,23 @@ export default function More() {
     loadAllFees(clubId).then(setAllFees).catch(() => setAllFees([]));
     return () => { u1 && u1(); u2 && u2(); u3 && u3(); u4 && u4(); };
   }, [clubId, seeFees]);
+
+  /* 링크를 타고 간 납부 신고는 총무 승인 없이 자동 확정(2026-12-24, payReport.autoDecision).
+     금액·계좌가 다르면 확정하지 않고 총무 확인으로 남긴다. 서버 함수가 배포되면 서버가 먼저 처리하고,
+     그 전에는 회장·총무 앱이 이 목록을 받는 순간 처리한다. */
+  const autoBusy = useRef(new Set());
+  useEffect(() => {
+    if (!clubId || !seeFees || !feeClaims.length) return;
+    const account = paySettings(club?.settings).account;
+    feeClaims
+      .filter((c) => c.kind === 'paid' && c.linked && !c.resolved && !c.autoChecked)
+      .forEach((c) => {
+        const k = `${c.memberId}_${c.period}`;
+        if (autoBusy.current.has(k)) return;
+        autoBusy.current.add(k);
+        tryAutoConfirm(clubId, c, account).catch(() => autoBusy.current.delete(k));
+      });
+  }, [feeClaims, clubId, seeFees, club?.settings]);
 
   useEffect(() => {
     if (!clubId) return undefined;

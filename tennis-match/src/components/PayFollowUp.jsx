@@ -46,12 +46,13 @@ export function PayFollowUp({ clubId, me }) {
         {
           text: '예',
           onPress: async () => {
-            const rep = { method: p.method, amount: p.amount, paidAt: todayYmd(), evidence: '', via: 'prompt' };
+            /* 송금 버튼을 타고 간 뒤의 [예] = 자동 확정 대상(linked) */
+            const rep = { method: p.method, amount: p.amount, paidAt: todayYmd(), evidence: '', via: 'prompt', linked: true };
             try { await fileFeeClaim(clubId, me, p.key, reportNote(rep), rep); } catch (e) { /* 아래 안내는 그대로 */ }
             asking.current = false;
             Alert.alert(
               '납부 신고를 보냈습니다',
-              `총무가 입금을 확인하면 납부 완료로 바뀝니다.${shareSupported()
+              `송금 버튼을 거쳐 신고해서 곧 납부 확정으로 바뀝니다(금액·계좌가 다르면 총무가 확인).${shareSupported()
                 ? '\n\n송금 앱의 완료 화면에서 [공유] → Court 를 고르면 송금 내역이 증거로 함께 저장됩니다.' : ''}`,
             );
           },
@@ -82,7 +83,9 @@ export function PayFollowUp({ clubId, me }) {
       try {
         const rep = { ...reportFromText(text, todayYmd()), via: 'share' };
         const mine = await getMyFeesOnce(clubId, me);
-        const key = pickPeriod(mine.periods, rep.amount, await pendingKey(clubId));
+        const pk = await pendingKey(clubId);
+        const key = pickPeriod(mine.periods, rep.amount, pk);
+        rep.linked = !!pk && pk === key;   // 그 회비의 송금 버튼을 타고 갔으면 자동 확정 대상
         if (!key) {
           Alert.alert('신고할 미납 회비가 없습니다', '이미 모두 납부 처리되어 있거나, 아직 클럽이 회비를 만들지 않았습니다. 궁금하면 총무에게 문의해 주세요.');
           return;
@@ -91,7 +94,7 @@ export function PayFollowUp({ clubId, me }) {
         await markAsked({ clubId, key });   // 공유로 신고했으면 「송금하셨나요?」는 다시 묻지 않는다
         Alert.alert(
           '납부 신고를 보냈습니다',
-          `${monthLabel(key)} 회비 · ${reportNote(rep)}\n공유한 송금 내역을 증거로 함께 보냈습니다. 총무가 확인하면 납부 완료로 바뀝니다.`,
+          `${monthLabel(key)} 회비 · ${reportNote(rep)}\n공유한 송금 내역을 증거로 함께 보냈습니다. ${rep.linked ? '송금 버튼을 거쳐 보내서 곧 납부 확정으로 바뀝니다(금액·계좌가 다르면 총무가 확인).' : '총무가 확인하면 납부 완료로 바뀝니다.'}`,
           [{ text: '확인' }, { text: '내 회비 보기', onPress: goMyFees }],
         );
       } catch (e) {

@@ -1,6 +1,8 @@
 /* 송금 뒤 납부 신고 — 송금 완료 문구 읽기 검사 (src/lib/payReport.js, 2026-12-24) */
 import { readFileSync } from 'node:fs';
-import { parseAmount, parseWhen, guessMethod, reportFromText, reportNote, amountMismatch, parseAccount, pickPeriod, claimWarnings } from '../src/lib/payReport.js';
+import { parseAmount, parseWhen, guessMethod, reportFromText, reportNote, amountMismatch, parseAccount, pickPeriod, claimWarnings, autoDecision } from '../src/lib/payReport.js';
+import { createRequire } from 'node:module';
+const serverPay = createRequire(import.meta.url)('../functions/payReport.js');
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass += 1; else { fail += 1; console.log('  ✗', m); } };
@@ -57,6 +59,23 @@ console.log('[총무 화면 경고]');
   ok(/오늘보다 뒤/.test(claimWarnings({ paidAt: '2027-01-05' }, 0, null, '2026-12-24')[0]), '미래 일시 경고');
 }
 
+console.log('[자동 확정 — 송금 버튼을 타고 간 신고만]');
+{
+  const acc = { bank: '국민', number: '123-456-784105' };
+  const base = { kind: 'paid', via: 'share', linked: true, amount: 20000, acctBank: '국민', acctLast4: '4105', paidAt: '2026-12-24 10:37' };
+  eq(autoDecision(base, 20000, acc, '2026-12-24').auto, true, '링크 + 공유 + 모두 맞음 → 자동 확정');
+  eq(autoDecision({ ...base, via: 'prompt', acctBank: '', acctLast4: '' }, 20000, acc, '2026-12-24').auto, true, '팝업 [예]도 자동 확정');
+  eq(autoDecision({ ...base, linked: false }, 20000, acc, '2026-12-24').reason, 'not-linked', '버튼을 안 거친 신고 → 총무 확인');
+  eq(autoDecision({ ...base, amount: 10000 }, 20000, acc, '2026-12-24').reason, 'mismatch', '금액 다르면 확정 안 함');
+  eq(autoDecision({ ...base, acctLast4: '9999' }, 20000, acc, '2026-12-24').reason, 'mismatch', '받은 계좌 다르면 확정 안 함');
+  const old = autoDecision({ ...base, paidAt: '2026-10-01' }, 20000, acc, '2026-12-24');
+  ok(old.auto && old.warnings.length === 1, '일시만 이상하면 확정하되 경고를 남긴다');
+  eq(autoDecision({ ...base, resolved: true }, 20000, acc, '2026-12-24').auto, false, '이미 처리된 신고는 건너뛴다');
+  [base, { ...base, amount: 1 }, { ...base, linked: false }, { ...base, paidAt: '2027-02-01' }].forEach((c, i) => {
+    eq(serverPay.autoDecision(c, 20000, acc, '2026-12-24'), autoDecision(c, 20000, acc, '2026-12-24'), `서버 사본 같은 답 #${i + 1}`);
+  });
+}
+
 console.log('[연결]');
 ok(/kind: 'paid'/.test(rd('src/lib/firestore.js')) && /evidence: String\(report\.evidence/.test(rd('src/lib/firestore.js')), '확인 요청에 수단·금액·시각·증거');
 ok(/rememberPay\(\{ clubId, key, method, amount \}\)/.test(rd('src/components/MyFeesScreen.jsx')) && !/getStringAsync/.test(rd('src/components/MyFeesScreen.jsx')), '송금 버튼을 누르면 기억(붙여넣기는 안 씀)');
@@ -69,6 +88,10 @@ const plug = JSON.parse(rd('app.json')).expo.plugins.find((p) => Array.isArray(p
 ok(plug && plug[1].disableIOS === true && plug[1].androidIntentFilters.includes('text/*'), '안드로이드만 공유 대상 등록(아이폰 공유 확장은 출시 뒤)');
 ok(/try \{[\s\S]*require\('expo-share-intent'\)[\s\S]*\} catch/.test(rd('src/lib/shareIntent.js')), '예전 빌드에 OTA 가 가도 죽지 않는다');
 ok(!/READ_NOTIFICATION|BIND_NOTIFICATION_LISTENER/.test(rd('app.json')), '이번 빌드에 알림 접근 권한을 넣지 않았다(플레이 심사 위험 — 출시 뒤로)');
+
+ok(/exports\.onMemberFeeClaim = onDocumentWritten/.test(rd('functions/index.js')), '서버: 링크 신고 자동 확정(배포 필요)');
+ok(/tryAutoConfirm\(clubId, c, account\)/.test(rd('app/(tabs)/more.jsx')), '회장·총무 앱도 자동 확정(서버 배포 전 대비)');
+ok(/rep\.linked = !!pk && pk === key/.test(rd('src/components/PayFollowUp.jsx')) && /via: 'prompt', linked: true/.test(rd('src/components/PayFollowUp.jsx')), '송금 버튼을 탄 신고만 linked');
 
 console.log(`\n납부 신고 테스트: ${pass} 통과 / ${fail} 실패`);
 if (fail) process.exit(1);

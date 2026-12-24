@@ -112,6 +112,17 @@ const SOLO = MEMBERS.slice(0, 3);
   ok(m.byAlias === true, '별칭으로 맞춘 것임을 표시');
 }
 
+console.log('[입금자명 = 클럽 닉네임일 때만 자동 (2026-12-24)]');
+{
+  const ms = [{ id: 'n1', name: '테니스왕' }, { id: 'n2', name: '홍길동' }, { id: 'n3', name: '번개', nickname: '번개맨' }];
+  ok(matchRow({ name: '테니스왕', amount: 30000 }, ms, { amount: 30000 }).kind === MATCH.AUTO, '닉네임 그대로 → 자동');
+  ok(matchRow({ name: '번개맨', amount: 30000 }, ms, {}).memberId === 'n3' && matchRow({ name: '번개맨', amount: 30000 }, ms, {}).kind === MATCH.AUTO, '따로 적은 nickname 도 자동');
+  const real = matchRow({ name: '홍길동님', amount: 30000 }, ms, { amount: 30000 });
+  ok(real.kind !== MATCH.AUTO, '이름이 조금이라도 다르면(실명·덧붙임) 자동 처리하지 않는다 — 총무 수기');
+  ok(matchRow({ name: '테니스', amount: 30000 }, ms, { amount: 30000 }).kind === MATCH.SUGGEST, '비슷한 이름은 후보로만');
+  ok(matchRow({ name: '테니스왕', amount: 30000 }, ms, { amount: 30000 }).byNickname === true, '닉네임으로 맞춘 표시');
+}
+
 console.log('[전체 대사]');
 {
   const text = `2026-08-01\t30,000\t김철수\t1,250,000

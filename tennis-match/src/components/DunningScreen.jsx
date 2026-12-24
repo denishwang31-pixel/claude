@@ -200,6 +200,8 @@ export function Dunning({
                     {c.kind === 'paid' && (
                       <Text style={{ fontSize: 10.5, color: C.faint, marginTop: 2 }}>
                         {c.via === 'share' ? '송금 앱에서 공유로 신고' : c.via === 'prompt' ? '「송금하셨나요?」에 [예]로 신고' : '납부 신고'}
+                        {c.autoBlocked === 'mismatch' ? ' · 송금 버튼을 거쳤지만 금액·계좌가 달라 자동 확정하지 않았습니다' : ''}
+                        {c.via && !c.linked ? ' · 송금 버튼을 거치지 않은 신고라 확인이 필요합니다' : ''}
                       </Text>
                     )}
                     {!!c.evidence && (

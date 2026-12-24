@@ -23,6 +23,7 @@ import { db } from '../../firebaseConfig';
 import { ROLES, GUEST_STATUS, JOIN_STATUS, memberRoles, rolesPayload } from './constants';
 import { lineupOf, scoreOp } from './scoreReport';
 import { todayYmd, normYmd } from './today.js';
+import { autoDecision } from './payReport.js';
 import { applyScore } from './teamLeague.js';
 
 const C = (clubId, sub) => collection(db, 'clubs', clubId, sub);
@@ -774,6 +775,7 @@ export const fileFeeClaim = (clubId, memberId, monthKey, note, report = null) =>
           acctBank: String(report.acctBank || ''),
           acctLast4: String(report.acctLast4 || '').slice(0, 4),
           via: String(report.via || ''),   // 'share'(공유로 신고) | 'prompt'(「송금하셨나요?」 팝업)
+          linked: !!report.linked,          // 그 회비의 송금 버튼을 타고 갔다 → 자동 확정 대상(payReport.autoDecision)
         } : {}),
       },
     },
@@ -796,6 +798,30 @@ export const subFeeClaims = (clubId, cb) =>
     });
     cb(out.sort((a, b) => String(b.at).localeCompare(String(a.at))));
   });
+
+/** 링크를 타고 간 납부 신고를 자동 확정할지 보고 처리한다(payReport.autoDecision).
+    회장·총무 앱이 확인 요청 목록을 받을 때 부른다 — 서버 함수(onMemberFeeClaim)가 배포되면 서버가 먼저 처리한다.
+    확정: 납부 표시 + 신고 처리 완료(자동 확정·경고 기록) / 보류: 이유와 경고만 적고 총무 확인으로 남긴다.
+    @param claim subFeeClaims 한 줄 — { memberId, period, ...신고 } */
+export async function tryAutoConfirm(clubId, claim, account) {
+  if (!claim || claim.kind !== 'paid' || !claim.linked || claim.resolved || claim.autoChecked) return null;
+  const ref = D(clubId, 'fees', claim.period);
+  const snap = await getDoc(ref);
+  const fee = snap.exists() ? snap.data() : {};
+  const paid = fee.paid || {};
+  const due = Number(fee.amount) || 0;
+  const dec = autoDecision(claim, due, account, todayYmd());
+  const mRef = D(clubId, 'memberFees', claim.memberId);
+  if (!dec.auto) {
+    await setDoc(mRef, { claims: { [claim.period]: { autoChecked: true, autoBlocked: dec.reason, warnings: dec.warnings.slice(0, 5) } } }, { merge: true });
+    return dec;
+  }
+  if (!paid[claim.memberId]) await setFeePaid(clubId, claim.period, { ...paid, [claim.memberId]: true }, due, paid);
+  await setDoc(mRef, {
+    claims: { [claim.period]: { resolved: true, autoChecked: true, autoConfirmed: true, warnings: dec.warnings.slice(0, 5), confirmedAt: new Date().toISOString() } },
+  }, { merge: true });
+  return dec;
+}
 
 /** 총무가 확인 요청을 처리 완료로 표시 */
 export const resolveFeeClaim = (clubId, memberId, monthKey) =>

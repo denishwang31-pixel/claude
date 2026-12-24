@@ -40,6 +40,7 @@ const { onRequest } = require('firebase-functions/v2/https');
 const rsvpLinkLib = require('./rsvpLink');
 const meetingKind = require('./meetingKind');
 const bookingLib = require('./bookingOpen');
+const payReportLib = require('./payReport');
 const mergeLib = require('./mergeMember');
 const socialAuthLib = require('./socialAuth');
 const {
@@ -903,6 +904,53 @@ async function syncClubDirectory(clubId) {
 }
 
 /** 회원이 들어오거나 나갈 때 공개 목록을 다시 센다 */
+/* ---------------- 송금 뒤 납부 신고 자동 확정 (2026-12-24, src/lib/payReport.js autoDecision) ----------------
+   회원이 회비 화면의 송금 버튼을 타고 간 뒤 [예]·공유로 신고(linked)하면 총무 승인 없이 바로 납부 확정.
+   금액·받은 계좌가 회비·클럽 계좌와 다르면 확정하지 않고 총무 확인으로 남긴다(이유·경고를 신고에 적음).
+   회장·총무 앱도 같은 일을 한다(firestore.tryAutoConfirm) — 서버가 먼저 하면 앱은 처리된 것을 건너뛴다. */
+function clubAccount(settings) {
+  const p = (settings && settings.payment) || {};
+  const acc = (p.account && p.account.number) ? p.account : (p.number ? { bank: p.bank, number: p.number } : null);
+  if (acc) return acc;
+  const t = String((settings && settings.feeAccount) || '');
+  const m = t.match(/[0-9][0-9-]{6,}[0-9]/);
+  return m ? { bank: (t.match(/^[^\s0-9]+/) || [''])[0], number: m[0] } : null;
+}
+exports.onMemberFeeClaim = onDocumentWritten(
+  { ...REGION, document: 'clubs/{clubId}/memberFees/{memberId}' },
+  async (event) => {
+    const after = event.data && event.data.after && event.data.after.data();
+    if (!after) return;
+    const { clubId, memberId } = event.params;
+    const claims = after.claims || {};
+    const todo = Object.entries(claims).filter(([, c]) => c && c.kind === 'paid' && c.linked && !c.resolved && !c.autoChecked);
+    if (!todo.length) return;
+    const clubRef = db.collection('clubs').doc(clubId);
+    const club = (await clubRef.get()).data() || {};
+    const account = clubAccount(club.settings);
+    const seoul = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    for (const [period, c] of todo) {
+      try {
+        const feeRef = clubRef.collection('fees').doc(period);
+        const fee = (await feeRef.get()).data() || {};
+        const due = Number(fee.amount) || 0;
+        const dec = payReportLib.autoDecision(c, due, account, seoul);
+        const mRef = clubRef.collection('memberFees').doc(memberId);
+        if (!dec.auto) {
+          await mRef.set({ claims: { [period]: { autoChecked: true, autoBlocked: dec.reason, warnings: dec.warnings.slice(0, 5) } } }, { merge: true });
+          continue;
+        }
+        const at = new Date().toISOString();
+        await feeRef.set({ paid: { [memberId]: true }, amount: due }, { merge: true });
+        await mRef.set({
+          periods: { [period]: { paid: true, amount: due, at } },
+          claims: { [period]: { resolved: true, autoChecked: true, autoConfirmed: true, warnings: dec.warnings.slice(0, 5), confirmedAt: at } },
+        }, { merge: true });
+      } catch (e) { logger.warn('납부 자동 확정 실패', clubId, memberId, period, String((e && e.message) || e)); }
+    }
+  },
+);
+
 exports.onMemberWritten = onDocumentWritten(
   { ...REGION, document: 'clubs/{clubId}/members/{memberId}' },
   async (event) => {

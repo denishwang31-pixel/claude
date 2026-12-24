@@ -198,6 +198,17 @@ export function matchRow(row, members, opts = {}) {
     };
   }
 
+  /* 2026-12-24 앱 주인 규칙 — 입금자명은 먼저 클럽 닉네임(회원 이름 칸, 따로 적은 nickname 도)과 똑같은지 본다.
+     똑같은 사람이 한 명이고 아직 안 냈으면 자동. 그 밖(실명으로 보냄·비슷한 이름)은 **자동 처리하지 않고**
+     후보로만 보여 총무가 수기로 맞춘다 — 비슷한 이름을 자동으로 맞히면 돈이 엉뚱한 사람에게 간다. */
+  const key = cleanName(row.name);
+  const exact = key ? members.filter((m) => cleanName(m.name) === key || (m.nickname && cleanName(m.nickname) === key)) : [];
+  if (exact.length === 1 && (!unpaid || unpaid.has(exact[0].id))) {
+    return {
+      kind: MATCH.AUTO, memberId: exact[0].id, score: 1, byNickname: true, candidates: [],
+    };
+  }
+
   const amountFits = expected > 0 && row.amount === expected;
   const scored = members.map((m) => {
     let s = nameScore(row.name, m.name);
@@ -217,8 +228,10 @@ export function matchRow(row, members, opts = {}) {
      (동명이인에서 잘못 체크되는 것을 막는다) */
   const clear = !second || top.score - second.score >= 0.12;
 
+  /* 닉네임과 똑같지 않으면 점수가 아무리 높아도 자동으로 확정하지 않는다(위 규칙) */
+  void clear;
   return {
-    kind: top.score >= AUTO_MIN && clear ? MATCH.AUTO : MATCH.SUGGEST,
+    kind: MATCH.SUGGEST,
     memberId: top.id,
     score: top.score,
     byAlias: false,

@@ -164,7 +164,30 @@ export function reportNote(r) {
 export const amountMismatch = (claim, due) =>
   !!claim?.amount && !!due && Number(claim.amount) !== Number(due);
 
+/* ---------- 자동 확정 (2026-12-24 앱 주인 결정) ----------
+   회원이 회비 화면의 송금 버튼(토스·카카오페이·계좌 복사)을 **타고 간 뒤**
+     · 「송금하셨나요?」에 [예]  또는  · 송금 완료 화면에서 [공유] → Court
+   로 신고하면 총무 승인 없이 바로 납부 확정한다(linked = 그 회비의 송금 버튼을 눌렀던 기록이 있음).
+   버튼을 안 거친 신고(냈어요 직접 입력, 링크 없이 공유)는 지금처럼 총무 확인.
+
+   경고가 있을 때의 판단(앱 주인이 맡김)
+     · 금액이 회비와 다름  → 자동 확정하지 않는다. 덜 냈거나 다른 돈일 수 있다 — 총무 확인으로 남긴다.
+     · 받은 계좌 은행·끝 4자리가 클럽 계좌와 다름 → 자동 확정하지 않는다. 다른 계좌로 보냈을 수 있다.
+     · 송금 일시가 이상함(미래·45일 넘게 지남) → 확정은 하되 경고를 남겨 총무가 볼 수 있게 한다.
+   (팝업 [예]는 문구가 없어 금액·계좌를 모른다 — 버튼에 적힌 회비 금액으로 보고 확정한다) */
+const BLOCKING = [/^금액 /, /^받은 계좌/, /^받은 은행/];
+
+/** @returns {{ auto: boolean, reason: string, warnings: string[] }} */
+export function autoDecision(claim, due, account, todayStr) {
+  const warnings = claimWarnings(claim, due, account, todayStr);
+  if (!claim || claim.kind !== 'paid' || claim.resolved) return { auto: false, reason: 'not-claim', warnings };
+  if (!claim.linked || !['prompt', 'share'].includes(claim.via)) return { auto: false, reason: 'not-linked', warnings };
+  if (warnings.some((w) => BLOCKING.some((re) => re.test(w)))) return { auto: false, reason: 'mismatch', warnings };
+  return { auto: true, reason: 'linked', warnings };
+}
+
 export default {
+  autoDecision,
   parseAmount, parseWhen, guessMethod, parseAccount, reportFromText, reportNote, amountMismatch, METHOD_NAME,
   pickPeriod, claimWarnings,
 };

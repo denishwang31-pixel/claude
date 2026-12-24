@@ -120,6 +120,7 @@ export function MyFees({ clubId, club, me, meVal, flash }) {
                       <Text style={F.bodyBold}>{label(r.key)}</Text>
                       <Chip tone={r.paid ? 'green' : 'warn'}>{r.paid ? '납부 완료' : '미납'}</Chip>
                       {pending && <Chip tone="outline">확인 요청 중</Chip>}
+                      {r.paid && claim?.autoConfirmed && <Chip tone="soft">자동 확정</Chip>}
                     </View>
                     <Text style={{ fontSize: 11.5, color: C.sub, marginTop: 4 }}>
                       {won(r.amount)}
