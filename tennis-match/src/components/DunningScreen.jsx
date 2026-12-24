@@ -8,6 +8,7 @@
        사람에게 다시 안내할 수 있게. 최근 발송일과 횟수를 버튼 아래 적는다.
      · [발송]은 서버가 실제로 보낸다(pushJobs · type 'dunning'). 예전엔 앱이
        "보냈다"고 기록만 하고 알림은 안 나갔다. */
+import { amountMismatch } from '../lib/payReport';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { View, Text, Alert, Pressable } from 'react-native';
 import {
@@ -187,6 +188,17 @@ export function Dunning({
                     {!!c.note && (
                       <Text style={{ fontSize: 12, color: C.sub, marginTop: 4, lineHeight: 17 }}>
                         {c.note}
+                      </Text>
+                    )}
+                    {/* 송금 뒤 납부 신고(2026-12-24) — 금액이 회비와 다르면 표시, 송금 완료 문구는 증거로 */}
+                    {c.kind === 'paid' && amountMismatch(c, amount) && (
+                      <Text style={{ fontSize: 11.5, color: C.warn, marginTop: 4, fontWeight: '700' }}>
+                        {`신고 금액 ${Number(c.amount).toLocaleString()}원 · 회비 ${Number(amount).toLocaleString()}원과 다름`}
+                      </Text>
+                    )}
+                    {!!c.evidence && (
+                      <Text numberOfLines={4} style={{ fontSize: 11, color: C.faint, marginTop: 4, lineHeight: 16, fontStyle: 'italic' }}>
+                        {`증거: ${c.evidence}`}
                       </Text>
                     )}
                     <Text style={{ fontSize: 10.5, color: C.faint, marginTop: 4 }}>

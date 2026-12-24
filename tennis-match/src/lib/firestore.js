@@ -753,10 +753,21 @@ export const subMyFees = (clubId, memberId, cb) =>
 
 /** "냈는데 미납으로 되어 있어요" — 회원이 확인을 요청한다.
     회원은 claims 만 건드릴 수 있다(보안 규칙에서 강제). */
-export const fileFeeClaim = (clubId, memberId, monthKey, note) =>
+/* report(선택, 2026-12-24 송금 뒤 납부 신고 — src/lib/payReport.js):
+   { method, amount, paidAt, evidence } — 수단·금액·송금 시각·송금 완료 문구(증거). 규칙은 claims 칸만 보므로 그대로 쓴다 */
+export const fileFeeClaim = (clubId, memberId, monthKey, note, report = null) =>
   setDoc(D(clubId, 'memberFees', memberId), {
     claims: {
-      [monthKey]: { note: note || '', at: new Date().toISOString(), resolved: false },
+      [monthKey]: {
+        note: note || '', at: new Date().toISOString(), resolved: false,
+        ...(report ? {
+          kind: 'paid',
+          method: String(report.method || ''),
+          amount: Number(report.amount) || 0,
+          paidAt: String(report.paidAt || ''),
+          evidence: String(report.evidence || '').slice(0, 500),
+        } : {}),
+      },
     },
   }, { merge: true });
 
