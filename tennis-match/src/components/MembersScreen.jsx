@@ -38,6 +38,8 @@ import { GradeAssign } from './GradeAssignScreen';
 import { gradeSummary } from '../lib/grades';
 import { Segmented, AppButton, Touchable } from './native';
 import { Card, SectionTitle, Chip, Btn, Field, Divider } from './ui';
+import { VenuePicker } from './VenuePicker';
+import { venueHeadcount, membersOfVenue, NO_VENUE } from '../lib/scope';
 import { C, S, R, F } from '../lib/theme';
 
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -91,7 +93,14 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
   const [linkFor, setLinkFor] = useState(null);
   /* 전체 회원 — 이름 가나다순 + 이름 찾기 */
   const [q, setQ] = useState('');
-  const listed = useMemo(() => sortMembers(members, q), [members, q]);
+  /* 코트장별 보기(2026-12-24) — 전체 / 코트장 / 미배정. 한 사람이 여러 코트장에 있으면 각 코트장에 다 보인다 */
+  const [venueView, setVenueView] = useState(null);
+  const head = useMemo(() => venueHeadcount(members, venues), [members, venues]);
+  const listed = useMemo(
+    () => sortMembers(venueView ? membersOfVenue(members, venueView) : members, q),
+    [members, q, venueView],
+  );
+  const viewName = venueView === NO_VENUE ? '코트장 미배정' : venues.find((v) => v.id === venueView)?.name;
   const offlineSorted = useMemo(() => sortMembers(offlineMembers(members)), [members]);
 
   const openEdit = (m) => {
@@ -433,12 +442,34 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
         </>
       )}
 
-      <SectionTitle>전체 회원 ({members.length}명)</SectionTitle>
+      {/* 코트장 드롭다운 — 전체 / 코트장별. 인원은 실제 사람 수(여러 코트장 소속도 한 번만) */}
+      {venues.length > 0 && (
+        <View style={{ marginTop: 16 }}>
+          <VenuePicker venues={venues} value={venueView === NO_VENUE ? null : venueView}
+            onChange={(id) => setVenueView(id || null)} label="코트장별 회원" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            <Chip tone={!venueView ? 'green' : 'outline'} onPress={() => setVenueView(null)}>{`전체 ${head.total}명`}</Chip>
+            {venues.map((v) => (
+              <Chip key={v.id} tone={venueView === v.id ? 'green' : 'outline'} onPress={() => setVenueView(v.id)}>
+                {`${v.name} ${head.byVenue[v.id] || 0}명`}
+              </Chip>
+            ))}
+            {head.none > 0 && (
+              <Chip tone={venueView === NO_VENUE ? 'warn' : 'outline'} onPress={() => setVenueView(NO_VENUE)}>{`미배정 ${head.none}명`}</Chip>
+            )}
+          </View>
+          <Text style={{ fontSize: 11, color: C.faint, marginTop: 6, lineHeight: 16 }}>
+            한 회원을 여러 코트장에 넣을 수 있습니다(이름을 눌러 「코트장」에서 여러 곳 선택). 전체 인원은 겹치는 사람을 한 번만 셉니다.
+          </Text>
+        </View>
+      )}
+
+      <SectionTitle>{venueView ? `${viewName || '코트장'} 회원 (${listed.length}명)` : `전체 회원 (${head.total}명)`}</SectionTitle>
       <Field placeholder="이름 찾기" value={q} onChangeText={setQ} />
       <View style={{ height: 8 }} />
       <Card>
         {listed.length === 0 && (
-          <Text style={{ fontSize: 13, color: C.faint, paddingVertical: 10 }}>"{q}" 이름의 회원이 없습니다.</Text>
+          <Text style={{ fontSize: 13, color: C.faint, paddingVertical: 10 }}>{q ? `"${q}" 이름의 회원이 없습니다.` : '이 코트장에 배정된 회원이 없습니다.'}</Text>
         )}
         {listed.map((m, i) => {
           const eff = effectiveNtrp(m);
@@ -467,6 +498,9 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
                       {m.startedAt ? ` · 구력 ${careerText(m.startedAt)}` : ''}
                       {m.region ? ` · ${m.region}` : ''}
                       {m.status && m.status !== '활동' ? ` · ${m.status}` : ''}
+                      {/* 소속 코트장 — 여러 곳이면 모두 */}
+                      {venues.length > 0 && (m.venueIds || []).length
+                        ? ` · 🎾 ${(m.venueIds || []).map((id) => venues.find((v) => v.id === id)?.name).filter(Boolean).join(', ')}` : ''}
                     </Text>
                   </View>
                 </View>

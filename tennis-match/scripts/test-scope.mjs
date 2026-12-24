@@ -227,5 +227,26 @@ console.log('\n[이상한 값이 들어와도 버틴다]');
   eq(membersInScope(null, 'v1'), [], '회원이 없으면 빈 목록');
 }
 
+console.log('[회원 목록 코트장별 보기 (2026-12-24)]');
+{
+  const { venueHeadcount, membersOfVenue, NO_VENUE } = await import('../src/lib/scope.js');
+  const { readFileSync } = await import('node:fs');
+  const ms = [
+    { id: 'a', venueIds: ['v1', 'v2'] },   // 두 코트장 중복 소속
+    { id: 'b', venueIds: ['v1'] },
+    { id: 'c', venueIds: [] },              // 미배정
+    { id: 'd' },                             // 미배정(예전 문서)
+    { id: 'x', venueIds: ['v1'], deleted: true, status: '탈퇴' },   // 나간 사람
+  ];
+  const vs = [{ id: 'v1' }, { id: 'v2' }];
+  const h = venueHeadcount(ms, vs);
+  eq([h.total, h.byVenue.v1, h.byVenue.v2, h.none], [4, 2, 1, 2], '전체 = 실제 사람 수(중복 소속 한 번), 코트장 = 소속 수, 나간 사람 빼고');
+  eq(membersOfVenue(ms, 'v2').map((m) => m.id), ['a'], '여러 코트장 소속은 각 코트장에 다 보인다');
+  eq(membersOfVenue(ms, NO_VENUE).map((m) => m.id), ['c', 'd'], '미배정');
+  eq(membersOfVenue(ms, null).length, 4, '전체');
+  const src = readFileSync(new URL('../src/components/MembersScreen.jsx', import.meta.url), 'utf8');
+  if (!/<VenuePicker venues=\{venues\}/.test(src) || !/전체 회원 \(\$\{head\.total\}명\)/.test(src)) { fail += 1; console.log('  ✗ 회원 목록 위 코트장 드롭다운·실제 인원'); } else pass += 1;
+}
+
 console.log(`\n하이어라키 테스트: ${pass} 통과 / ${fail} 실패`);
 if (fail) process.exit(1);

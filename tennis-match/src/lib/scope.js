@@ -319,3 +319,26 @@ export default {
   notifyOverrideCount, notifyTargets,
   FROM_LABEL, scopeSummary,
 };
+
+/* ---------- 회원 목록 코트장별 보기 (2026-12-24) ----------
+   한 사람이 여러 코트장에 속할 수 있다(회원 문서 venueIds 배열 — 중복 등록).
+   클럽 전체 인원 = 실제 사람 수(회원 문서 하나가 한 사람, 나간 사람 제외) — 코트장을 여러 곳 골라도 한 번만 센다.
+   코트장 인원 = 그 코트장을 venueIds 에 가진 사람 수. 아직 아무 코트장에도 없는 사람은 「미배정」. */
+export const NO_VENUE = '__none';
+const alive = (m) => m && m.id && m.deleted !== true && m.status !== '탈퇴';
+
+/** 코트장 하나(또는 NO_VENUE·null=전체)에 속한 회원 */
+export function membersOfVenue(members, venueId) {
+  const list = (members || []).filter(alive);
+  if (!venueId) return list;
+  if (venueId === NO_VENUE) return list.filter((m) => !(Array.isArray(m.venueIds) && m.venueIds.length));
+  return list.filter((m) => Array.isArray(m.venueIds) && m.venueIds.includes(venueId));
+}
+
+/** { total(실제 사람 수), byVenue: {id: n}, none: n } */
+export function venueHeadcount(members, venues) {
+  const list = (members || []).filter(alive);
+  const byVenue = {};
+  (venues || []).forEach((v) => { byVenue[v.id] = membersOfVenue(list, v.id).length; });
+  return { total: list.length, byVenue, none: membersOfVenue(list, NO_VENUE).length };
+}
