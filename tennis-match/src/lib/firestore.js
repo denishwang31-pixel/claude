@@ -747,6 +747,11 @@ export const setFeePaid = async (clubId, monthKey, paidMap, amount, prevPaid = n
 };
 
 /** 내 납부 내역 — 회원 본인이 본다 */
+/** 내 회비 한 번 읽기 — 공유로 신고할 때 어느 달인지 고르는 데 쓴다 */
+export const getMyFeesOnce = async (clubId, memberId) => {
+  const d = await getDoc(D(clubId, 'memberFees', memberId));
+  return d.exists() ? d.data() : { periods: {}, claims: {} };
+};
 export const subMyFees = (clubId, memberId, cb) =>
   onSnapshot(D(clubId, 'memberFees', memberId), (d) =>
     cb(d.exists() ? d.data() : { periods: {}, claims: {} }));
@@ -766,6 +771,9 @@ export const fileFeeClaim = (clubId, memberId, monthKey, note, report = null) =>
           amount: Number(report.amount) || 0,
           paidAt: String(report.paidAt || ''),
           evidence: String(report.evidence || '').slice(0, 500),
+          acctBank: String(report.acctBank || ''),
+          acctLast4: String(report.acctLast4 || '').slice(0, 4),
+          via: String(report.via || ''),   // 'share'(공유로 신고) | 'prompt'(「송금하셨나요?」 팝업)
         } : {}),
       },
     },

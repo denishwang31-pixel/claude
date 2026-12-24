@@ -8,7 +8,8 @@
        사람에게 다시 안내할 수 있게. 최근 발송일과 횟수를 버튼 아래 적는다.
      · [발송]은 서버가 실제로 보낸다(pushJobs · type 'dunning'). 예전엔 앱이
        "보냈다"고 기록만 하고 알림은 안 나갔다. */
-import { amountMismatch } from '../lib/payReport';
+import { claimWarnings } from '../lib/payReport';
+import { paySettings } from '../lib/pay';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { View, Text, Alert, Pressable } from 'react-native';
 import {
@@ -52,6 +53,7 @@ export function Dunning({
   const docKey = feeDocKey(periodKey, scope.id);
 
   const { amount, dueDay, account } = scope;
+  const payAccount = useMemo(() => paySettings(club?.settings).account, [club?.settings]);
   const [policy, setPolicy] = useState({ dueDay: String(dueDay), account });
   const [editing, setEditing] = useState(false);
 
@@ -191,9 +193,13 @@ export function Dunning({
                       </Text>
                     )}
                     {/* 송금 뒤 납부 신고(2026-12-24) — 금액이 회비와 다르면 표시, 송금 완료 문구는 증거로 */}
-                    {c.kind === 'paid' && amountMismatch(c, amount) && (
-                      <Text style={{ fontSize: 11.5, color: C.warn, marginTop: 4, fontWeight: '700' }}>
-                        {`신고 금액 ${Number(c.amount).toLocaleString()}원 · 회비 ${Number(amount).toLocaleString()}원과 다름`}
+                    {/* 금액·받은 계좌 끝 4자리·송금 일시를 회비·클럽 계좌와 대조 — 다르면 경고(payReport.claimWarnings) */}
+                    {c.kind === 'paid' && claimWarnings(c, amount, payAccount, todayYmd()).map((w) => (
+                      <Text key={w} style={{ fontSize: 11.5, color: C.warn, marginTop: 4, fontWeight: '700' }}>⚠ {w}</Text>
+                    ))}
+                    {c.kind === 'paid' && (
+                      <Text style={{ fontSize: 10.5, color: C.faint, marginTop: 2 }}>
+                        {c.via === 'share' ? '송금 앱에서 공유로 신고' : c.via === 'prompt' ? '「송금하셨나요?」에 [예]로 신고' : '납부 신고'}
                       </Text>
                     )}
                     {!!c.evidence && (

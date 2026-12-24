@@ -10,8 +10,7 @@
    [확인 요청]을 남길 수 있고, 그게 총무 화면에 뜬다. */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, Alert, Linking } from 'react-native';
-import { reportFromText, reportNote, METHOD_NAME } from '../lib/payReport';
-import { todayYmd } from '../lib/today';
+import { rememberPay } from '../lib/payPrompt';
 import * as Clipboard from 'expo-clipboard';
 import { subMyFees, fileFeeClaim, cancelFeeClaim } from '../lib/firestore';
 import { paySettings, availableMethods, payTarget, PAY_LABEL, accountText } from '../lib/pay';
@@ -53,15 +52,11 @@ export function MyFees({ clubId, club, me, meVal, flash }) {
 
   /* 송금 앱으로 보낸다. 앱이 안 깔려 있으면 열리지 않으므로
      그 경우 계좌를 복사해 준다 — 회원이 막다른 길에 갇히지 않게. */
-  /* 송금 앱에 다녀온 달 — 그 카드에 「송금하셨나요? [납부 신고]」를 띄운다(2026-12-24) */
-  const [sent, setSent] = useState(null);       // { key, method, amount }
-  const [report, setReport] = useState(null);   // 붙여넣기로 읽은 신고 초안
-
   const send = async (method, amount, key) => {
     const t = payTarget(method, pay, amount);
     if (!t) return;
-    setSent({ key, method, amount });
-    setReport(null);
+    /* 앱에 다시 들어오면 「송금하셨나요? [예] [아니오]」를 묻는다(src/components/PayFollowUp.jsx) */
+    rememberPay({ clubId, key, method, amount }).catch(() => {});
     if (t.kind === 'copy') {
       await Clipboard.setStringAsync(t.value);
       flash('계좌번호를 복사했습니다');
@@ -162,9 +157,9 @@ export function MyFees({ clubId, club, me, meVal, flash }) {
                           ))}
                         </View>
                         <Text style={{ fontSize: 10.5, color: C.faint, marginTop: 8, lineHeight: 16 }}>
-                          송금 앱이 열리고 계좌·금액이 채워집니다. 보내신 뒤에는 총무가
-                          입금을 확인해야 납부로 바뀝니다 — 버튼을 눌렀다고 바로
-                          납부 처리되지는 않습니다.
+                          송금 앱이 열리고 계좌·금액이 채워집니다. 보내신 뒤 송금 완료 화면에서
+                          [공유] → Court 를 고르면 납부 신고가 바로 올라갑니다(안드로이드).
+                          총무가 입금을 확인해야 납부로 바뀝니다.
                         </Text>
                         <Pressable onPress={() => setPaying(null)} style={{ marginTop: 6 }}>
                           <Text style={{ fontSize: 11, color: C.faint }}>닫기</Text>
@@ -175,43 +170,6 @@ export function MyFees({ clubId, club, me, meVal, flash }) {
                         {won(r.amount)} 납부하기
                       </Btn>
                     )}
-                  </View>
-                )}
-
-                {/* 송금 뒤 납부 신고 — 송금 앱에 다녀오면 뜬다. 문구를 복사해 왔으면 금액·시각을 자동으로 채운다 */}
-                {!r.paid && !pending && sent?.key === r.key && (
-                  <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 12 }}>
-                    <Text style={[F.bodyBold, { fontSize: 13.5 }]}>송금하셨나요?</Text>
-                    <Text style={{ fontSize: 11.5, color: C.sub, marginTop: 4, lineHeight: 17 }}>
-                      [납부 신고]를 누르면 총무에게 확인 요청이 갑니다. 송금 완료 화면의 문구를 복사해 오셨다면
-                      [붙여넣기]로 금액·시각이 채워지고 증거로 함께 보냅니다.
-                    </Text>
-                    {!!report && (
-                      <View style={{ marginTop: 8, padding: 10, borderRadius: R.md, backgroundColor: C.fill }}>
-                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: C.text }}>{reportNote(report)}</Text>
-                        {!report.amount && <Text style={{ fontSize: 11, color: C.warn, marginTop: 2 }}>금액을 읽지 못했습니다 — 그대로 보내도 됩니다</Text>}
-                        {!!report.amount && Number(report.amount) !== Number(r.amount) && (
-                          <Text style={{ fontSize: 11, color: C.warn, marginTop: 2 }}>{`회비(${won(r.amount)})와 금액이 다릅니다`}</Text>
-                        )}
-                      </View>
-                    )}
-                    <View style={{ flexDirection: 'row', gap: S.sm, marginTop: 10 }}>
-                      <Btn small onPress={() => {
-                        const rep = report || { method: sent.method, amount: r.amount, paidAt: todayYmd(), evidence: '' };
-                        fileFeeClaim(clubId, me, r.key, reportNote(rep), rep);
-                        setSent(null); setReport(null);
-                        flash('납부 신고를 보냈습니다. 총무가 확인하면 납부 완료로 바뀝니다');
-                      }}>납부 신고</Btn>
-                      <Btn small tone="ghost" onPress={async () => {
-                        const txt = await Clipboard.getStringAsync().catch(() => '');
-                        if (!String(txt || '').trim()) return flash('복사된 문구가 없습니다. 송금 완료 화면에서 [복사]를 눌러 주세요');
-                        setReport(reportFromText(txt, todayYmd(), sent.method));
-                      }}>붙여넣기</Btn>
-                      <Btn small tone="ghost" onPress={() => { setSent(null); setReport(null); }}>나중에</Btn>
-                    </View>
-                    <Text style={{ fontSize: 10.5, color: C.faint, marginTop: 6 }}>
-                      {`${METHOD_NAME[sent.method] || '송금'} · 납부 신고는 납부 확정이 아닙니다 — 총무가 입금을 확인해야 바뀝니다`}
-                    </Text>
                   </View>
                 )}
 

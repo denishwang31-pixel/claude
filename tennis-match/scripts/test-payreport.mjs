@@ -1,6 +1,6 @@
 /* 송금 뒤 납부 신고 — 송금 완료 문구 읽기 검사 (src/lib/payReport.js, 2026-12-24) */
 import { readFileSync } from 'node:fs';
-import { parseAmount, parseWhen, guessMethod, reportFromText, reportNote, amountMismatch } from '../src/lib/payReport.js';
+import { parseAmount, parseWhen, guessMethod, reportFromText, reportNote, amountMismatch, parseAccount, pickPeriod, claimWarnings } from '../src/lib/payReport.js';
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass += 1; else { fail += 1; console.log('  ✗', m); } };
@@ -30,10 +30,44 @@ ok(reportFromText('x'.repeat(900)).evidence.length === 500, '증거 문구는 50
 eq(reportNote({ method: 'toss', amount: 30000, paidAt: '2026-12-24 15:20' }), '토스로 30,000원 12/24 15:20 송금했습니다', '총무에게 보일 한 줄');
 ok(amountMismatch({ amount: 20000 }, 30000) && !amountMismatch({ amount: 30000 }, 30000) && !amountMismatch({}, 30000), '금액 다름 표시');
 
+console.log('[카카오페이 실제 공유 문구]');
+{
+  const t = '20,000원을 보냈어요.\n보낸사람: 황*현\n받는사람: 황*현\n입금계좌: 국민 4105\n보낸일시: 2026. 12. 24.(목) 10:37\n카카오페이로 간편하게 송금하고 내 자산을 관리해보세요!';
+  const r = reportFromText(t, '2026-12-24');
+  eq([r.method, r.amount, r.paidAt, r.acctBank, r.acctLast4], ['kakaopay', 20000, '2026-12-24 10:37', '국민', '4105'], '금액·일시·받은 계좌 끝 4자리');
+  eq(parseAccount('입금계좌: 신한은행 110-***-1234'), { bank: '신한', last4: '1234' }, '은행 이름·가려진 번호');
+  eq(parseAccount('토스 송금 완료'), null, '계좌 없으면 비움(토스 샘플 없음 — 신고만 올림)');
+}
+
+console.log('[어느 달로 신고할지]');
+{
+  const periods = { '2026-10': { paid: true, amount: 20000 }, '2026-11': { paid: false, amount: 30000 }, '2026-12': { paid: false, amount: 20000 } };
+  eq(pickPeriod(periods, 20000, '2026-11'), '2026-11', '방금 송금하러 간 달이 미납이면 그 달');
+  eq(pickPeriod(periods, 20000, null), '2026-12', '금액이 같은 미납 달');
+  eq(pickPeriod(periods, 99999, null), '2026-11', '금액이 안 맞으면 가장 오래된 미납 달');
+  eq(pickPeriod({ '2026-10': { paid: true } }, 20000), null, '미납이 없으면 신고할 곳 없음');
+}
+
+console.log('[총무 화면 경고]');
+{
+  const acc = { bank: '국민', number: '123-456-784105' };
+  eq(claimWarnings({ amount: 20000, acctLast4: '4105', acctBank: '국민', paidAt: '2026-12-24 10:37' }, 20000, acc, '2026-12-24'), [], '모두 맞으면 경고 없음');
+  const w = claimWarnings({ amount: 10000, acctLast4: '9999', acctBank: '신한', paidAt: '2026-10-01' }, 20000, acc, '2026-12-24');
+  ok(w.length === 4 && /금액/.test(w[0]) && /끝자리/.test(w[1]) && /은행/.test(w[2]) && /일 전/.test(w[3]), '금액·계좌 끝자리·은행·오래된 송금 경고');
+  ok(/오늘보다 뒤/.test(claimWarnings({ paidAt: '2027-01-05' }, 0, null, '2026-12-24')[0]), '미래 일시 경고');
+}
+
 console.log('[연결]');
 ok(/kind: 'paid'/.test(rd('src/lib/firestore.js')) && /evidence: String\(report\.evidence/.test(rd('src/lib/firestore.js')), '확인 요청에 수단·금액·시각·증거');
-ok(/sent\?\.key === r\.key/.test(rd('src/components/MyFeesScreen.jsx')) && /Clipboard\.getStringAsync/.test(rd('src/components/MyFeesScreen.jsx')), '송금 앱에 다녀오면 [납부 신고]·[붙여넣기]');
-ok(/amountMismatch\(c, amount\)/.test(rd('src/components/DunningScreen.jsx')), '총무 화면: 금액 다름·증거 표시');
+ok(/rememberPay\(\{ clubId, key, method, amount \}\)/.test(rd('src/components/MyFeesScreen.jsx')) && !/getStringAsync/.test(rd('src/components/MyFeesScreen.jsx')), '송금 버튼을 누르면 기억(붙여넣기는 안 씀)');
+const pf = rd('src/components/PayFollowUp.jsx');
+ok(/'송금하셨나요\?'/.test(pf) && /markAsked\(p\)/.test(pf) && !/sendPush|requestRsvp/.test(pf), '「송금하셨나요? [예][아니오]」 팝업 — 한 번만, 푸시 없음');
+ok(/pickPeriod\(mine\.periods, rep\.amount/.test(pf) && /via: 'share'/.test(pf), '공유받으면 본인 미납 회비로 신고');
+ok(/<PayFollowUp clubId=\{clubId\} me=\{me\} \/>/.test(rd('app/(tabs)/_layout.jsx')), '하단 탭에 얹음(어디서나 동작)');
+ok(/claimWarnings\(c, amount, payAccount, todayYmd\(\)\)/.test(rd('src/components/DunningScreen.jsx')), '총무 화면: 금액·계좌·일시 경고 + 증거');
+const plug = JSON.parse(rd('app.json')).expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-share-intent');
+ok(plug && plug[1].disableIOS === true && plug[1].androidIntentFilters.includes('text/*'), '안드로이드만 공유 대상 등록(아이폰 공유 확장은 출시 뒤)');
+ok(/try \{[\s\S]*require\('expo-share-intent'\)[\s\S]*\} catch/.test(rd('src/lib/shareIntent.js')), '예전 빌드에 OTA 가 가도 죽지 않는다');
 ok(!/READ_NOTIFICATION|BIND_NOTIFICATION_LISTENER/.test(rd('app.json')), '이번 빌드에 알림 접근 권한을 넣지 않았다(플레이 심사 위험 — 출시 뒤로)');
 
 console.log(`\n납부 신고 테스트: ${pass} 통과 / ${fail} 실패`);

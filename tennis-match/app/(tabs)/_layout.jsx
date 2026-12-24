@@ -12,6 +12,7 @@ import { Tabs, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { useApp } from '../_layout';
 import { registerPushToken } from '../../src/lib/notifications';
+import { PayFollowUp } from '../../src/components/PayFollowUp';
 import { Icon } from '../../src/components/Icon';
 import { C } from '../../src/lib/theme';
 
@@ -49,6 +50,9 @@ export default function TabsLayout() {
   }, [router]);
 
   return (
+    <>
+    {/* 송금 뒤 납부 신고 — 「송금하셨나요?」 팝업 · 공유로 바로 신고(src/components/PayFollowUp.jsx) */}
+    <PayFollowUp clubId={clubId} me={me} />
     <Tabs
       /* 안드로이드 뒤로가기: 마지막에 있던 탭으로 되돌아간다. */
       backBehavior="history"
@@ -67,5 +71,6 @@ export default function TabsLayout() {
       {/* 랭킹은 더보기 메뉴에서 진입 (하단 탭 과밀 방지) */}
       <Tabs.Screen name="rank" options={{ href: null }} />
     </Tabs>
+    </>
   );
 }
