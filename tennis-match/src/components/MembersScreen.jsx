@@ -40,6 +40,7 @@ import { Segmented, AppButton, Touchable } from './native';
 import { Card, SectionTitle, Chip, Btn, Field, Divider } from './ui';
 import { VenuePicker } from './VenuePicker';
 import { AssignVenueSheet } from './AssignVenueSheet';
+import { RosterImportSheet } from './RosterImportSheet';
 import { venueHeadcount, membersOfVenue, NO_VENUE } from '../lib/scope';
 import { C, S, R, F } from '../lib/theme';
 
@@ -50,6 +51,7 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
   const [d, setD] = useState({});
   const [adding, setAdding] = useState(false);
   const [assign, setAssign] = useState(null);       // 코트장에 회원 넣기 시트(AssignVenueSheet)
+  const [rosterOpen, setRosterOpen] = useState(false);   // 명단 붙여넣기(RosterImportSheet)
   /* 등급 배정 패널(부수·조) — 한 줄에 한 사람, 누르면 바로 저장 */
   const [gradeOn, setGradeOn] = useState(false);
   const [nm, setNm] = useState({
@@ -627,7 +629,11 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
       {isAdmin && (
         <>
           <SectionTitle right={
-            <Chip tone={adding ? 'green' : 'outline'} onPress={() => setAdding(!adding)}>{adding ? '닫기' : '+ 추가'}</Chip>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {/* 카톡 명단을 그대로 붙여 넣어 여러 명 등록 + 코트장 배정(2026-12-29) */}
+              {venues.length > 0 && <Chip tone="outline" onPress={() => setRosterOpen(true)}>명단 붙여넣기</Chip>}
+              <Chip tone={adding ? 'green' : 'outline'} onPress={() => setAdding(!adding)}>{adding ? '닫기' : '+ 추가'}</Chip>
+            </View>
           }>회원 추가 (오프라인 등록)</SectionTitle>
           {adding && (
             <Card>
@@ -741,6 +747,7 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
         </>
       )}
       <AssignVenueSheet clubId={clubId} mode={assign} members={members} venues={venues} onClose={() => setAssign(null)} flash={flash} />
+      <RosterImportSheet clubId={clubId} visible={rosterOpen} members={members} venues={venues} onClose={() => setRosterOpen(false)} flash={flash} />
     </View>
   );
 }
