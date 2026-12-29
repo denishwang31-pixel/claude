@@ -20,7 +20,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, Pressable, Alert } from 'react-native';
 import {
   updateMemberProfile, addMember, deleteMember, setMemberRole, setMemberRoles,
-  assignVenuesBulk, requestMemberMerge, subMemberJob,
+  requestMemberMerge, subMemberJob,
 } from '../lib/firestore';
 import {
   isOfflineId, onlineMembers, offlineMembers, mergeCandidates, mergeConfirmText, unlinkedOnline, sortMembers,
@@ -39,6 +39,7 @@ import { gradeSummary } from '../lib/grades';
 import { Segmented, AppButton, Touchable } from './native';
 import { Card, SectionTitle, Chip, Btn, Field, Divider } from './ui';
 import { VenuePicker } from './VenuePicker';
+import { AssignVenueSheet } from './AssignVenueSheet';
 import { venueHeadcount, membersOfVenue, NO_VENUE } from '../lib/scope';
 import { C, S, R, F } from '../lib/theme';
 
@@ -48,8 +49,7 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
   const [openId, setOpenId] = useState(null);
   const [d, setD] = useState({});
   const [adding, setAdding] = useState(false);
-  const [bulkOn, setBulkOn] = useState(false);      // 코트장 일괄 배정 패널
-  const [picked, setPicked] = useState({});
+  const [assign, setAssign] = useState(null);       // 코트장에 회원 넣기 시트(AssignVenueSheet)
   /* 등급 배정 패널(부수·조) — 한 줄에 한 사람, 누르면 바로 저장 */
   const [gradeOn, setGradeOn] = useState(false);
   const [nm, setNm] = useState({
@@ -209,33 +209,6 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
 
   const staff = members.filter(isStaffMember);
 
-  const pickedIds = Object.keys(picked).filter((k) => picked[k]);
-  const bulkAssign = (venueIds, mode) => {
-    if (!pickedIds.length) return flash('회원을 먼저 고르세요');
-    const label = venueIds.length
-      ? venues.filter((v) => venueIds.includes(v.id)).map((v) => v.name).join(', ')
-      : '배정 해제';
-    return Alert.alert(
-      '코트장 일괄 배정',
-      `${pickedIds.length}명을 ${label}${mode === 'add' ? '에 추가' : '(으)로 설정'}합니다.`,
-      [
-        { text: '취소', style: 'cancel' },
-        {
-          text: '적용',
-          onPress: async () => {
-            try {
-              const n = await assignVenuesBulk(clubId, pickedIds, venueIds, mode);
-              setPicked({});
-              flash(`${n}명 배정 완료`);
-            } catch (e) {
-              flash('배정에 실패했습니다');
-            }
-          },
-        },
-      ],
-    );
-  };
-
   return (
     <View>
       {/* 운영진 요약 */}
@@ -370,78 +343,19 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
         </>
       )}
 
-      {/* 코트장 일괄 배정 — 200명을 한 명씩 누를 수는 없다.
-         2026-12-29: 「역할별 권한」 아래 접힌 칸이라 찾지 못했다(앱 주인) — 회원 목록 바로 위, 코트장 드롭다운 옆으로 옮겼다.
-         이 지정이 비어 있으면 일정·투표가 전원에게 가므로 반드시 채워야 한다. */}
-      {isAdmin && venues.length > 0 && (
-        <>
-          <SectionTitle right={
-            <Chip tone={bulkOn ? 'outline' : 'green'} onPress={() => { setBulkOn(!bulkOn); setPicked({}); }}>
-              {bulkOn ? '닫기' : '여러 명 골라 배정'}
-            </Chip>
-          }>코트장 일괄 배정</SectionTitle>
-
-          {bulkOn && (
-            <Card>
-              <Text style={{ fontSize: 11, color: C.sub, lineHeight: 16 }}>
-                회원을 고르고 코트장을 누르면 한 번에 배정됩니다.
-                배정이 없는 회원은 모든 코트장의 일정·투표를 받습니다.
-              </Text>
-
-              {/* 아직 배정 안 된 사람부터 — 이게 가장 급하다 */}
-              {(() => {
-                const none = members.filter((m) => !(m.venueIds || []).length);
-                if (!none.length) return null;
-                return (
-                  <View style={{ marginTop: 10 }}>
-                    <Btn small tone="ghost"
-                      onPress={() => setPicked(Object.fromEntries(none.map((m) => [m.id, true])))}>
-                      미배정 {none.length}명 고르기
-                    </Btn>
-                  </View>
-                );
-              })()}
-
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 10 }}>
-                {members.map((m) => {
-                  const on = !!picked[m.id];
-                  const where = (m.venueIds || [])
-                    .map((id) => venues.find((v) => v.id === id)?.name).filter(Boolean);
-                  return (
-                    <Chip key={m.id} tone={on ? 'green' : 'outline'}
-                      onPress={() => setPicked({ ...picked, [m.id]: !on })}>
-                      {m.name}{where.length ? ` · ${where.join('/')}` : ''}
-                    </Chip>
-                  );
-                })}
-              </View>
-
-              <View style={{
-                marginTop: 12, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 10,
-              }}>
-                <Label hint={`${pickedIds.length}명 선택됨`}>이 코트장으로</Label>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {venues.map((v) => (
-                    <Chip key={v.id} tone="soft" onPress={() => bulkAssign([v.id], 'set')}>
-                      {v.name}
-                    </Chip>
-                  ))}
-                </View>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                  {venues.map((v) => (
-                    <Chip key={v.id} tone="outline" onPress={() => bulkAssign([v.id], 'add')}>
-                      ＋{v.name} 추가
-                    </Chip>
-                  ))}
-                  <Chip tone="red" onPress={() => bulkAssign([], 'set')}>배정 해제</Chip>
-                </View>
-                <Text style={{ fontSize: 10, color: C.faint, marginTop: 8, lineHeight: 15 }}>
-                  [코트장]은 기존 배정을 덮어쓰고, [＋추가]는 겸소속으로 더합니다.
-                </Text>
-              </View>
-            </Card>
-          )}
-        </>
+      {/* 미배정 안내 — 운영진에게. 코트장이 비어 있는 회원은 모든 코트장의 일정·투표를 받는다(2026-12-29) */}
+      {isAdmin && venues.length > 0 && head.none > 0 && (
+        <Pressable onPress={() => setAssign({ kind: 'unassigned' })}
+          style={({ pressed }) => ({
+            marginTop: 16, padding: 14, borderRadius: 14, backgroundColor: C.warnBg,
+            flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.8 : 1,
+          })}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, fontWeight: '800', color: C.warn }}>{`코트장 미배정 ${head.none}명`}</Text>
+            <Text style={{ fontSize: 11.5, color: C.sub, marginTop: 2 }}>배정이 없으면 모든 코트장의 일정·투표를 받습니다</Text>
+          </View>
+          <Text style={{ fontSize: 13.5, fontWeight: '800', color: C.warn }}>코트장에 넣기 ›</Text>
+        </Pressable>
       )}
 
       {/* 코트장 드롭다운 — 전체 / 코트장별. 인원은 실제 사람 수(여러 코트장 소속도 한 번만) */}
@@ -460,8 +374,16 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
               <Chip tone={venueView === NO_VENUE ? 'warn' : 'outline'} onPress={() => setVenueView(NO_VENUE)}>{`미배정 ${head.none}명`}</Chip>
             )}
           </View>
+          {/* 코트장을 고르면 그 코트장에 회원 추가(여러 명) */}
+          {isAdmin && venueView && venueView !== NO_VENUE && (
+            <View style={{ marginTop: 8 }}>
+              <Btn small onPress={() => setAssign({ kind: 'venue', venueId: venueView })}>{`＋ ${viewName || '코트장'}에 회원 추가`}</Btn>
+            </View>
+          )}
           <Text style={{ fontSize: 11, color: C.faint, marginTop: 6, lineHeight: 16 }}>
-            한 회원을 여러 코트장에 넣을 수 있습니다(이름을 눌러 「코트장」에서 여러 곳 선택). 전체 인원은 겹치는 사람을 한 번만 셉니다.
+            {isAdmin
+              ? '코트장을 고르면 [＋ 회원 추가]로 여러 명을 한 번에 넣습니다. 한 사람씩은 이름을 눌러 「코트장」에서 고르세요(여러 곳 가능). 전체 인원은 겹치는 사람을 한 번만 셉니다.'
+              : '전체 인원은 여러 코트장에 속한 사람을 한 번만 셉니다.'}
           </Text>
         </View>
       )}
@@ -818,6 +740,7 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
           )}
         </>
       )}
+      <AssignVenueSheet clubId={clubId} mode={assign} members={members} venues={venues} onClose={() => setAssign(null)} flash={flash} />
     </View>
   );
 }

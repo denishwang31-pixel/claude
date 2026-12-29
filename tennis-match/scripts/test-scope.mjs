@@ -246,10 +246,17 @@ console.log('[회원 목록 코트장별 보기 (2026-12-24)]');
   eq(membersOfVenue(ms, null).length, 4, '전체');
   const src = readFileSync(new URL('../src/components/MembersScreen.jsx', import.meta.url), 'utf8');
   {
-    const bulk = src.indexOf('}>코트장 일괄 배정</SectionTitle>');
-    const drop = src.indexOf('{/* 코트장 드롭다운');
-    const roles = src.indexOf('<SectionTitle>역할별 권한</SectionTitle>');
-    if (!(bulk > roles && bulk < drop && /여러 명 골라 배정/.test(src))) { fail += 1; console.log('  ✗ 코트장 일괄 배정은 회원 목록 바로 위(드롭다운 앞)에 「여러 명 골라 배정」으로'); } else pass += 1;
+    /* 2026-12-29 — 모드 전환·덮어쓰기 줄 없이: 코트장을 고르면 [＋ 회원 추가], 미배정 안내 → 시트 */
+    const sheet = readFileSync(new URL('../src/components/AssignVenueSheet.jsx', import.meta.url), 'utf8');
+    const checks = [
+      [!/여러 명 골라 배정/.test(src) && !/덮어쓰고/.test(src), '모드 스위치·덮어쓰기 줄 없음'],
+      [/setAssign\(\{ kind: 'venue', venueId: venueView \}\)/.test(src), '코트장을 고르면 ＋ 회원 추가'],
+      [/setAssign\(\{ kind: 'unassigned' \}\)/.test(src) && /코트장 미배정/.test(src), '미배정 안내 → 넣기 화면'],
+      [/!\(m\.venueIds \|\| \[\]\)\.includes\(mode\.venueId\)/.test(sheet), '그 코트장에 아직 없는 회원만'],
+      [/run\(\[v\.id\], 'remove'/.test(sheet) && /run\(\[v\.id\], 'add'/.test(sheet) && /run\(\[\], 'set', '배정을 해제했습니다'\)/.test(sheet), '칩 한 줄: 누르면 넣고 다시 누르면 빼기, 배정 해제 유지'],
+      [/openEdit\(m\)/.test(src), '이름을 눌러 한 명씩 고르는 방식 유지'],
+    ];
+    checks.forEach(([c, m]) => { if (c) pass += 1; else { fail += 1; console.log('  ✗', m); } });
   }
   if (!/<VenuePicker venues=\{venues\}/.test(src) || !/전체 회원 \(\$\{head\.total\}명\)/.test(src)) { fail += 1; console.log('  ✗ 회원 목록 위 코트장 드롭다운·실제 인원'); } else pass += 1;
 }
