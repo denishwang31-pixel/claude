@@ -245,6 +245,12 @@ console.log('[회원 목록 코트장별 보기 (2026-12-24)]');
   eq(membersOfVenue(ms, NO_VENUE).map((m) => m.id), ['c', 'd'], '미배정');
   eq(membersOfVenue(ms, null).length, 4, '전체');
   const src = readFileSync(new URL('../src/components/MembersScreen.jsx', import.meta.url), 'utf8');
+  {
+    const bulk = src.indexOf('}>코트장 일괄 배정</SectionTitle>');
+    const drop = src.indexOf('{/* 코트장 드롭다운');
+    const roles = src.indexOf('<SectionTitle>역할별 권한</SectionTitle>');
+    if (!(bulk > roles && bulk < drop && /여러 명 골라 배정/.test(src))) { fail += 1; console.log('  ✗ 코트장 일괄 배정은 회원 목록 바로 위(드롭다운 앞)에 「여러 명 골라 배정」으로'); } else pass += 1;
+  }
   if (!/<VenuePicker venues=\{venues\}/.test(src) || !/전체 회원 \(\$\{head\.total\}명\)/.test(src)) { fail += 1; console.log('  ✗ 회원 목록 위 코트장 드롭다운·실제 인원'); } else pass += 1;
 }
 

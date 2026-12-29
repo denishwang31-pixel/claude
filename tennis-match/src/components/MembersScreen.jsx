@@ -274,78 +274,6 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
         </Text>
       </Card>
 
-      {/* 코트장 일괄 배정 — 200명을 한 명씩 누를 수는 없다.
-         이 지정이 비어 있으면 일정·투표가 전원에게 가므로 반드시 채워야 한다. */}
-      {isAdmin && venues.length > 0 && (
-        <>
-          <SectionTitle right={
-            <Chip tone={bulkOn ? 'green' : 'outline'} onPress={() => { setBulkOn(!bulkOn); setPicked({}); }}>
-              {bulkOn ? '닫기' : '열기'}
-            </Chip>
-          }>코트장 일괄 배정</SectionTitle>
-
-          {bulkOn && (
-            <Card>
-              <Text style={{ fontSize: 11, color: C.sub, lineHeight: 16 }}>
-                회원을 고르고 코트장을 누르면 한 번에 배정됩니다.
-                배정이 없는 회원은 모든 코트장의 일정·투표를 받습니다.
-              </Text>
-
-              {/* 아직 배정 안 된 사람부터 — 이게 가장 급하다 */}
-              {(() => {
-                const none = members.filter((m) => !(m.venueIds || []).length);
-                if (!none.length) return null;
-                return (
-                  <View style={{ marginTop: 10 }}>
-                    <Btn small tone="ghost"
-                      onPress={() => setPicked(Object.fromEntries(none.map((m) => [m.id, true])))}>
-                      미배정 {none.length}명 고르기
-                    </Btn>
-                  </View>
-                );
-              })()}
-
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 10 }}>
-                {members.map((m) => {
-                  const on = !!picked[m.id];
-                  const where = (m.venueIds || [])
-                    .map((id) => venues.find((v) => v.id === id)?.name).filter(Boolean);
-                  return (
-                    <Chip key={m.id} tone={on ? 'green' : 'outline'}
-                      onPress={() => setPicked({ ...picked, [m.id]: !on })}>
-                      {m.name}{where.length ? ` · ${where.join('/')}` : ''}
-                    </Chip>
-                  );
-                })}
-              </View>
-
-              <View style={{
-                marginTop: 12, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 10,
-              }}>
-                <Label hint={`${pickedIds.length}명 선택됨`}>이 코트장으로</Label>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {venues.map((v) => (
-                    <Chip key={v.id} tone="soft" onPress={() => bulkAssign([v.id], 'set')}>
-                      {v.name}
-                    </Chip>
-                  ))}
-                </View>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                  {venues.map((v) => (
-                    <Chip key={v.id} tone="outline" onPress={() => bulkAssign([v.id], 'add')}>
-                      ＋{v.name} 추가
-                    </Chip>
-                  ))}
-                  <Chip tone="red" onPress={() => bulkAssign([], 'set')}>배정 해제</Chip>
-                </View>
-                <Text style={{ fontSize: 10, color: C.faint, marginTop: 8, lineHeight: 15 }}>
-                  [코트장]은 기존 배정을 덮어쓰고, [＋추가]는 겸소속으로 더합니다.
-                </Text>
-              </View>
-            </Card>
-          )}
-        </>
-      )}
 
       {/* 등급 배정 — 부수(1부~)와 조(A~). 더보기 › 클럽 운영 › [등급 배정]과 같은 판.
          예전엔 회원 상세를 하나씩 열어야만 바꿀 수 있어서 "등급이 없다"로 보였다. */}
@@ -439,6 +367,80 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
               </View>
             ))}
           </Card>
+        </>
+      )}
+
+      {/* 코트장 일괄 배정 — 200명을 한 명씩 누를 수는 없다.
+         2026-12-29: 「역할별 권한」 아래 접힌 칸이라 찾지 못했다(앱 주인) — 회원 목록 바로 위, 코트장 드롭다운 옆으로 옮겼다.
+         이 지정이 비어 있으면 일정·투표가 전원에게 가므로 반드시 채워야 한다. */}
+      {isAdmin && venues.length > 0 && (
+        <>
+          <SectionTitle right={
+            <Chip tone={bulkOn ? 'outline' : 'green'} onPress={() => { setBulkOn(!bulkOn); setPicked({}); }}>
+              {bulkOn ? '닫기' : '여러 명 골라 배정'}
+            </Chip>
+          }>코트장 일괄 배정</SectionTitle>
+
+          {bulkOn && (
+            <Card>
+              <Text style={{ fontSize: 11, color: C.sub, lineHeight: 16 }}>
+                회원을 고르고 코트장을 누르면 한 번에 배정됩니다.
+                배정이 없는 회원은 모든 코트장의 일정·투표를 받습니다.
+              </Text>
+
+              {/* 아직 배정 안 된 사람부터 — 이게 가장 급하다 */}
+              {(() => {
+                const none = members.filter((m) => !(m.venueIds || []).length);
+                if (!none.length) return null;
+                return (
+                  <View style={{ marginTop: 10 }}>
+                    <Btn small tone="ghost"
+                      onPress={() => setPicked(Object.fromEntries(none.map((m) => [m.id, true])))}>
+                      미배정 {none.length}명 고르기
+                    </Btn>
+                  </View>
+                );
+              })()}
+
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 10 }}>
+                {members.map((m) => {
+                  const on = !!picked[m.id];
+                  const where = (m.venueIds || [])
+                    .map((id) => venues.find((v) => v.id === id)?.name).filter(Boolean);
+                  return (
+                    <Chip key={m.id} tone={on ? 'green' : 'outline'}
+                      onPress={() => setPicked({ ...picked, [m.id]: !on })}>
+                      {m.name}{where.length ? ` · ${where.join('/')}` : ''}
+                    </Chip>
+                  );
+                })}
+              </View>
+
+              <View style={{
+                marginTop: 12, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 10,
+              }}>
+                <Label hint={`${pickedIds.length}명 선택됨`}>이 코트장으로</Label>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {venues.map((v) => (
+                    <Chip key={v.id} tone="soft" onPress={() => bulkAssign([v.id], 'set')}>
+                      {v.name}
+                    </Chip>
+                  ))}
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  {venues.map((v) => (
+                    <Chip key={v.id} tone="outline" onPress={() => bulkAssign([v.id], 'add')}>
+                      ＋{v.name} 추가
+                    </Chip>
+                  ))}
+                  <Chip tone="red" onPress={() => bulkAssign([], 'set')}>배정 해제</Chip>
+                </View>
+                <Text style={{ fontSize: 10, color: C.faint, marginTop: 8, lineHeight: 15 }}>
+                  [코트장]은 기존 배정을 덮어쓰고, [＋추가]는 겸소속으로 더합니다.
+                </Text>
+              </View>
+            </Card>
+          )}
         </>
       )}
 
