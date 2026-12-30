@@ -32,7 +32,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.donghyun.tennismatch",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "supportsTablet": false,
       "usesAppleSignIn": true,
       "infoPlist": {
