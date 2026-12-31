@@ -1,6 +1,6 @@
 /* 명단 붙여넣기 등록 검사 (src/lib/rosterImport.js, 2026-12-29) — 이름은 예시(실제 회원 아님) */
 import { readFileSync } from 'node:fs';
-import { parseRoster, planRoster } from '../src/lib/rosterImport.js';
+import { parseRoster, planRoster, sameNameMember, duplicateNames } from '../src/lib/rosterImport.js';
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass += 1; else { fail += 1; console.log('  ✗', m); } };
@@ -37,6 +37,30 @@ const src = readFileSync(new URL('../src/components/RosterImportSheet.jsx', impo
 ok(/assignVenuesBulk\(clubId, plan\.addVenue\.map\(\(m\) => m\.id\), \[venueId\], 'add'\)/.test(src), '기존 회원은 더하기만(기존 코트장 유지)');
 ok(/addMember\(clubId, `local:\$\{rid\(\)\}`/.test(src), '새 사람은 오프라인 회원(나중에 앱 가입자와 합치기 가능)');
 ok(/setRosterOpen\(true\)/.test(readFileSync(new URL('../src/components/MembersScreen.jsx', import.meta.url), 'utf8')), '회원 목록 [명단 붙여넣기]');
+
+console.log('[한 명씩 추가 — 같은 이름 막기 (2026-12-31)]');
+{
+  const ms = [
+    { id: 'local:1', name: '가나', venueIds: [] },
+    { id: 'u2', name: '다라', nickname: '별명' },
+    { id: 'local:3', name: '마바', status: '탈퇴' },
+    { id: 'local:4', name: '사아', deleted: true },
+    { id: 'local:5', name: '자차', status: '휴면' },
+  ];
+  eq(sameNameMember(ms, '가나')?.id, 'local:1', '같은 이름이 있으면 그 회원');
+  eq(sameNameMember(ms, ' 가 나 ')?.id, 'local:1', '공백 차이도 같은 이름');
+  eq(sameNameMember(ms, '별명')?.id, 'u2', '앱 회원의 닉네임과 같아도 막는다');
+  eq(sameNameMember(ms, '자차')?.id, 'local:5', '휴면 회원도 같은 사람');
+  eq(sameNameMember(ms, '마바'), null, '탈퇴한 회원 이름은 다시 쓸 수 있다');
+  eq(sameNameMember(ms, '사아'), null, '삭제된 회원 이름도');
+  eq(sameNameMember(ms, '새사람'), null, '없는 이름은 저장');
+  eq(sameNameMember(ms, '  '), null, '빈 이름은 판단하지 않는다');
+  const dup = duplicateNames([...ms, { id: 'local:9', name: '가나 ' }, { id: 'local:10', name: '마바' }]);
+  eq(dup, [{ name: '가나', ids: ['local:1', 'local:9'], offline: 2 }], '이미 생긴 중복 — 탈퇴 회원과는 겹쳐도 안 센다');
+  const ms2 = readFileSync(new URL('../src/components/MembersScreen.jsx', import.meta.url), 'utf8');
+  ok(/const same = sameNameMember\(members, nm\.name\);\s*if \(same\) \{[\s\S]{0,300}return;/.test(ms2), '추가 버튼은 같은 이름이면 저장 전에 멈춘다');
+  ok(/disabled=\{!nm\.name\.trim\(\) \|\| savingNew\}/.test(ms2), '저장 중 두 번 눌러도 한 번만');
+}
 
 console.log(`\n명단 등록 테스트: ${pass} 통과 / ${fail} 실패`);
 if (fail) process.exit(1);

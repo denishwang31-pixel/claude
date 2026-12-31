@@ -74,4 +74,32 @@ export function planRoster(entries, members, venueId) {
   return plan;
 }
 
-export default { parseRoster, planRoster };
+/**
+ * 같은 이름(또는 닉네임)의 회원 — 한 명씩 추가할 때 중복 등록을 막는다(2026-12-31, 앱 주인).
+ * 공백·기호·대소문자 차이는 같은 이름으로 본다(cleanName). 탈퇴·삭제된 회원은 보지 않는다.
+ * @returns {object|null}
+ */
+export function sameNameMember(members, name) {
+  const key = cleanName(name);
+  if (!key) return null;
+  return (members || []).filter(alive)
+    .find((m) => cleanName(m.name) === key || (m.nickname && cleanName(m.nickname) === key)) || null;
+}
+
+/** 이미 생긴 중복 — 같은 이름이 둘 이상인 묶음. [{ name, ids, offline }] (offline = 그중 앱 없는 회원 수) */
+export function duplicateNames(members) {
+  const by = new Map();
+  (members || []).filter(alive).forEach((m) => {
+    const key = cleanName(m.name);
+    if (!key) return;
+    if (!by.has(key)) by.set(key, []);
+    by.get(key).push(m);
+  });
+  return [...by.values()].filter((g) => g.length > 1).map((g) => ({
+    name: g[0].name,
+    ids: g.map((m) => m.id),
+    offline: g.filter((m) => String(m.id).startsWith('local:')).length,
+  }));
+}
+
+export default { parseRoster, planRoster, sameNameMember, duplicateNames };

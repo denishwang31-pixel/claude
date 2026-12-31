@@ -41,6 +41,7 @@ import { Card, SectionTitle, Chip, Btn, Field, Divider } from './ui';
 import { VenuePicker } from './VenuePicker';
 import { AssignVenueSheet } from './AssignVenueSheet';
 import { RosterImportSheet } from './RosterImportSheet';
+import { sameNameMember, duplicateNames } from '../lib/rosterImport';
 import { venueHeadcount, membersOfVenue, NO_VENUE } from '../lib/scope';
 import { C, S, R, F } from '../lib/theme';
 
@@ -98,6 +99,9 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
   /* 코트장별 보기(2026-12-24) — 전체 / 코트장 / 미배정. 한 사람이 여러 코트장에 있으면 각 코트장에 다 보인다 */
   const [venueView, setVenueView] = useState(null);
   const head = useMemo(() => venueHeadcount(members, venues), [members, venues]);
+  /* 이미 생긴 같은 이름 중복(2026-12-31) — 운영진에게 알린다 */
+  const dups = useMemo(() => duplicateNames(members), [members]);
+  const [savingNew, setSavingNew] = useState(false);   // 추가 버튼 두 번 눌림 방지
   const listed = useMemo(
     () => sortMembers(venueView ? membersOfVenue(members, venueView) : members, q),
     [members, q, venueView],
@@ -354,10 +358,23 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
           })}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 14, fontWeight: '800', color: C.warn }}>{`코트장 미배정 ${head.none}명`}</Text>
-            <Text style={{ fontSize: 11.5, color: C.sub, marginTop: 2 }}>배정이 없으면 모든 코트장의 일정·투표를 받습니다</Text>
+            <Text style={{ fontSize: 11.5, color: C.sub, marginTop: 2 }}>배정이 없으면 코트장 모임의 참석 대상·투표에서 빠집니다</Text>
           </View>
           <Text style={{ fontSize: 13.5, fontWeight: '800', color: C.warn }}>코트장에 넣기 ›</Text>
         </Pressable>
+      )}
+
+      {/* 같은 이름 중복 안내 — 예전엔 같은 이름으로 다시 저장하면 한 사람이 둘로 등록됐다(2026-12-31) */}
+      {isAdmin && dups.length > 0 && (
+        <View style={{ marginTop: 12, padding: 14, borderRadius: 14, backgroundColor: C.warnBg }}>
+          <Text style={{ fontSize: 14, fontWeight: '800', color: C.warn }}>{`같은 이름 회원 ${dups.length}건`}</Text>
+          <Text style={{ fontSize: 12, color: C.text, marginTop: 4, lineHeight: 18 }}>
+            {dups.slice(0, 10).map((d) => `${d.name}(${d.ids.length}명)`).join(', ')}{dups.length > 10 ? ` 외 ${dups.length - 10}건` : ''}
+          </Text>
+          <Text style={{ fontSize: 11.5, color: C.sub, marginTop: 4 }}>
+            같은 사람이 두 번 등록됐다면 아래 명단에서 하나를 정리해 주세요. 동명이인이면 이름을 구분해 주세요.
+          </Text>
+        </View>
       )}
 
       {/* 코트장 드롭다운 — 전체 / 코트장별. 인원은 실제 사람 수(여러 코트장 소속도 한 번만) */}
@@ -712,13 +729,19 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
                   </View>
                   {(nm.venueIds || []).length === 0 && (
                     <Text style={{ fontSize: 10.5, color: C.warn, marginTop: 5 }}>
-                      지정하지 않으면 모든 코트장의 일정·투표를 받습니다.
+                      지정하지 않으면 코트장 모임의 참석 대상·투표에서 빠집니다.
                     </Text>
                   )}
                 </View>
               )}
               <View style={{ marginTop: 12 }}>
-                <Btn full disabled={!nm.name} onPress={() => {
+                <Btn full disabled={!nm.name.trim() || savingNew} onPress={() => {
+                  /* 같은 클럽에 같은 이름(닉네임 포함)이 있으면 저장하지 않는다(2026-12-31, 앱 주인) */
+                  const same = sameNameMember(members, nm.name);
+                  if (same) {
+                    flash(`이미 「${same.name}」 회원이 있습니다${same.status && same.status !== '활동' ? `(${same.status})` : ''} · 저장하지 않았습니다. 동명이인이면 이름을 구분해 주세요`);
+                    return;
+                  }
                   const data = {
                     name: nm.name.trim(), gender: nm.gender, grade: nm.grade,
                     busu: nm.busu || '', region: nm.region || '',
@@ -731,7 +754,10 @@ export function Members({ clubId, members, venues, stats, me, isAdmin, canAppoin
                   };
                   const s = (nm.startedAt || '').trim();
                   if (s) data.startedAt = /^\d{4}-\d{2}$/.test(s) ? `${s}-01` : s;
-                  addMember(clubId, 'local:' + rid(), data);
+                  setSavingNew(true);
+                  addMember(clubId, 'local:' + rid(), data)
+                    .catch(() => flash('저장하지 못했습니다. 다시 해 주세요'))
+                    .finally(() => setSavingNew(false));
                   const where = (nm.venueIds || [])
                     .map((id) => venues.find((v) => v.id === id)?.name)
                     .filter(Boolean).join(', ');
