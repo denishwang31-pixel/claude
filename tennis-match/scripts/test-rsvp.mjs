@@ -148,8 +148,10 @@ eq('회원이 없으면 빈 목록', app.pendingVoters(null, meeting), []);
 const vm = [
   { id: 'v1', venueIds: ['A'] }, { id: 'v2', venueIds: ['B'] }, { id: 'v3', venueIds: [] }, { id: 'v4' },
 ];
-eq('코트장 모임이면 그 코트장 사람(배정 안 된 사람 포함)에게만',
-  app.pendingVoters(vm, { venueId: 'A' }).map((m) => m.id), ['v1', 'v3', 'v4']);
+eq('코트장 모임이면 그 코트장에 배정된 사람에게만(미배정 제외, 2026-12-31)',
+  app.pendingVoters(vm, { venueId: 'A' }).map((m) => m.id), ['v1']);
+eq('배정된 사람이 없는 코트장이면 아무에게도 보내지 않는다(클럽 전체로 대신하지 않음)',
+  app.pendingVoters(vm, { venueId: 'Z' }).map((m) => m.id), []);
 eq('코트장 없는 모임은 전원', app.pendingVoters(vm, {}).map((m) => m.id), ['v1', 'v2', 'v3', 'v4']);
 
 eq('응답 현황', app.askProgress(members, meeting), { total: 4, answered: 2, pending: 2 });

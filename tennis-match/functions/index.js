@@ -32,7 +32,7 @@ const kmaKey = () => process.env.KMA_SERVICE_KEY || '';
 const REGION = { region: 'asia-northeast3' }; // 서울
 
 const {
-  normalizeAsk, dueAskKey, askTargetDates, pendingVoters, askMessage, pushWorthyChanges, changeDigest,
+  normalizeAsk, dueAskKey, askTargetDates, pendingVoters, askMessage, pushWorthyChanges, changeDigest, inMeeting,
 } = require('./rsvpAsk');
 const { inviteMessage, responseMessage } = require('./clubMatch');
 const { scorePushPlan, scorePushText } = require('./scoreReport');
@@ -125,7 +125,8 @@ async function clubTokens(clubId, filterFn = () => true) {
 exports.onMeetingCreated = onDocumentCreated({ ...REGION, document: 'clubs/{clubId}/meetings/{meetingId}' }, async (event) => {
   const mt = event.data?.data();
   if (!mt) return;
-  const tokens = await clubTokens(event.params.clubId, (m) => m.status === '활동');
+  /* 코트장 모임이면 그 코트장에 배정된 회원에게만(2026-12-31) */
+  const tokens = await clubTokens(event.params.clubId, (m) => m.status === '활동' && inMeeting(m, mt));
   /* 회식·일반 모임은 제목과 종류로(2026-12-24, meetingKind.js) */
   const msg = meetingKind.newMeetingText(mt);
   await sendPush(tokens, msg.title, msg.body, { type: 'meeting', meetingId: event.params.meetingId });
@@ -144,7 +145,7 @@ exports.onMeetingUpdated = onDocumentUpdated({ ...REGION, document: 'clubs/{club
 
   // 우천/기타 취소
   if (!before.canceled && after.canceled) {
-    const tokens = await clubTokens(clubId, (m) => m.status === '활동');
+    const tokens = await clubTokens(clubId, (m) => m.status === '활동' && inMeeting(m, after));
     await sendPush(tokens, meetingKind.isTennis(after) ? '🌧 모임 취소' : '📢 모임 취소',
       `${after.date} ${meetingKind.isTennis(after) ? '' : `${after.title || ''} `}모임이 취소되었습니다.`, { type: 'canceled', meetingId });
     return;

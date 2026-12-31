@@ -119,16 +119,25 @@ export function groupByMonth(meetings) {
 export function belongsToVenue(member, venueId) {
   if (!venueId) return true;                       // 코트장 미지정 모임은 전체 대상
   const ids = member?.venueIds;
-  if (!Array.isArray(ids) || ids.length === 0) return true;  // 아직 배정 안 된 사람은 제외하지 않는다
-  return ids.includes(venueId);
+  /* 2026-12-31 앱 주인 결정 — 코트장 모임의 대상은 **그 코트장에 배정된 회원만**.
+     예전엔 배정이 안 된 사람(venueIds 없음)도 모든 코트장 모임에 넣었는데, 오프라인 회원 대부분이
+     미배정이라 「수도공고 일요일 2」 모임 미응답에 클럽 전체가 나왔다. 이제 미배정은 빼고,
+     화면이 「코트장 배정이 필요합니다」로 알린다(회원 목록 › 코트장 미배정 → 코트장에 넣기). */
+  return Array.isArray(ids) && ids.includes(venueId);
+}
+
+/** 코트장 모임인데 그 코트장에 배정이 안 된 활동 회원 수 — 「배정이 필요합니다」 안내용 */
+export function unassignedForMeeting(members, meeting) {
+  if (!meeting?.venueId) return 0;
+  return (members || []).filter((m) => m && m.id && (!m.status || m.status === '활동')
+    && !(Array.isArray(m.venueIds) && m.venueIds.length)).length;
 }
 
 /**
  * 이 모임에 해당하는 회원.
  *
- * 코트장이 지정된 모임이면 그 코트장 사람만. 미지정이면 전원.
- * 배정이 아직 안 된 사람(venueIds 없음)은 빼지 않는다 — 새로 들어온
- * 사람을 조용히 빼면 "나만 투표를 못 받았다"가 된다.
+ * 코트장이 지정된 모임이면 **그 코트장에 배정된 사람만**(미배정은 대상이 아님 — 위 belongsToVenue).
+ * 코트장 미지정 모임이면 전원.
  */
 export function membersForMeeting(members, meeting) {
   const active = (members || []).filter((m) => m && m.id && (!m.status || m.status === '활동'));
@@ -161,6 +170,10 @@ export function meetingTie(meVal, meeting, venueCount = 0) {
   if (!meeting || meeting.canceled || venueCount < 2) return 'plain';
   if (!meVal) return 'plain';                      // 내 정보를 아직 못 읽었으면 다 "다른 코트"로 보이면 안 된다
   if (!meeting.venueId) return 'plain';            // 코트장 미지정 = 전체 모임
+  /* 아직 어느 코트장에도 배정 안 된 사람 — 내 코트/남의 코트를 가를 근거가 없다.
+     모두 「다른 코트장」으로 접으면 일정이 통째로 숨는다. 구분 없이 보여 주고,
+     참석 체크 자리에 배정 안내(rsvpBlockReason)를 띄운다. */
+  if (!(Array.isArray(meVal.venueIds) && meVal.venueIds.length)) return 'plain';
   return canRsvpSelf(meVal, meeting) ? 'mine' : 'other';
 }
 
@@ -277,6 +290,9 @@ export function clashingDates(meetings, base, dates) {
 export function rsvpBlockReason(meVal, meeting, venueName) {
   if (!meeting || meeting.canceled) return '';
   if (canRsvpSelf(meVal, meeting)) return '';
+  if (!(Array.isArray(meVal?.venueIds) && meVal.venueIds.length)) {
+    return '아직 코트장에 배정되지 않아 이 모임 참석 대상이 아닙니다 · 운영진에게 코트장 배정을 요청해 주세요';
+  }
   return `${venueName || '이 코트장'} 소속이 아니어서 참석 체크는 하지 않습니다`;
 }
 
@@ -367,6 +383,6 @@ export default {
   nextRsvp,
   rsvpGroups,
   monthKey, monthLabel, shiftMonth, MONTH_STEP, windowEnd, visibleMeetings,
-  groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf,
+  groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf, unassignedForMeeting,
   rsvpBlockReason, rsvpSummary,
 };

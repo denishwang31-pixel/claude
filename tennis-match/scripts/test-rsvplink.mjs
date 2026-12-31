@@ -72,8 +72,8 @@ section('링크 페이지가 받는 것 — 필요한 것만');
   eq('지난 모임·취소 모임은 빠지고, 가까운 순 4개까지',
     bd.meetings.map((m) => m.id), ['m1', 'm2', 'm3', 'm4']);
   eq('m1 의 응답은 오프라인 회원 것만', bd.meetings[0].rsvp, { 'local:a': 'yes' });
-  /* 코트장이 지정된 모임은 그 코트장 사람만(배정 안 된 사람은 포함) */
-  eq('v2 모임 대상 — v1 소속 박오프는 빠진다', bd.meetings[1].who, ['local:a']);
+  /* 코트장이 지정된 모임은 그 코트장에 배정된 사람만(미배정 local:a 도 빠진다, 2026-12-31) */
+  eq('v2 모임 대상 — v1 소속 박오프도, 미배정 회원도 빠진다', bd.meetings[1].who, []);
   eq('코트장 없는 모임 대상 — 둘 다', bd.meetings[0].who.sort(), ['local:a', 'local:b']);
   eq('빈 입력에도 안 죽는다', srv.boardOf({ club: null, members: null, meetings: null, today: TODAY }),
     { club: { name: '' }, people: [], meetings: [] });

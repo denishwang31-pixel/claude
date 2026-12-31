@@ -28,6 +28,7 @@
    ============================================================ */
 
 const { membersInScope } = require('./scope');
+const { inMeeting } = require('./rsvpAsk');
 
 const isOfflineId = (id) => String(id || '').startsWith('local:');
 
@@ -52,8 +53,9 @@ const SHOW_MEETINGS = 4;
 
 /** 이 모임에 답할 수 있는 오프라인 회원 */
 function offlineFor(members, meeting) {
-  return membersInScope(members, meeting && meeting.venueId)
-    .filter((m) => isOfflineId(m.id));
+  /* 대상은 모임 코트장에 배정된 회원만(rsvpAsk.inMeeting = 앱 membersForMeeting) */
+  return membersInScope(members, null)
+    .filter((m) => inMeeting(m, meeting) && isOfflineId(m.id));
 }
 
 /**

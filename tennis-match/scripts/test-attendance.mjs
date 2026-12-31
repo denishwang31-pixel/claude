@@ -31,14 +31,14 @@ ok(!changedFromVote({ ...MT, attendance: { a: true } }, 'a'), '투표와 같으�
 ok(!changedFromVote(MT, 'a'), '기록이 없으면 고친 게 아님');
 
 console.log('[출석부에 오를 사람 — 그 코트장 회원]');
-eq(attendanceTargets(M, MT).map((m) => m.id), ['a', 'b', 'd', 'c'].sort((x, y) => M.find((m) => m.id === x).name.localeCompare(M.find((m) => m.id === y).name, 'ko')), '코트장 회원 + 미배정 + 코트장 밖이지만 참석 투표한 사람');
+eq(attendanceTargets(M, MT).map((m) => m.id), ['a', 'b', 'c'], '코트장 회원 + 코트장 밖이지만 참석 투표한 사람(미배정 d 는 빠진다, 2026-12-31)');
 ok(!attendanceTargets(M, { ...MT, rsvp: {} }).some((m) => m.id === 'c'), '다른 코트장 회원은 안 오른다(섞이지 않게)');
 ok(!attendanceTargets(M, MT).some((m) => m.id === 'e'), '휴면 회원은 빠진다');
 eq(attendanceTargets(M, { ...MT, venueId: null }).length, 4, '코트장 미지정 모임은 활동 회원 전원');
 
 console.log('[확정]');
 eq(confirmMap(M, { ...MT, attendance: { d: true } }), { a: true, b: false, c: true, d: true }, '확정하면 오른 사람 전원의 값을 적는다');
-eq(attendanceCount(M, MT), { yes: 2, no: 2 }, '출석 · 결석 수');
+eq(attendanceCount(M, MT), { yes: 2, no: 1 }, '출석 · 결석 수');
 
 console.log('[열린 출석부 · 확정한 출석부]');
 const list = [

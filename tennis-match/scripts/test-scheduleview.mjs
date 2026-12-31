@@ -9,7 +9,7 @@
    ============================================================ */
 import {
   monthKey, monthLabel, shiftMonth, MONTH_STEP, windowEnd, visibleMeetings,
-  groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf,
+  groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf, unassignedForMeeting,
   rsvpBlockReason, rsvpSummary, rsvpGroups, nextRsvp, meetingTie,
   splitMine, splitByTie, groupByDate, groupByVenue, meetingSlot, duplicateMeetings, clashingDates,
 } from '../src/lib/scheduleView.js';
@@ -151,16 +151,17 @@ const MEMBERS = [
 ok(belongsToVenue(MEMBERS[0], 'v1'), '자기 코트장');
 ok(!belongsToVenue(MEMBERS[0], 'v2'), '남의 코트장');
 ok(belongsToVenue(MEMBERS[2], 'v1') && belongsToVenue(MEMBERS[2], 'v2'), '두 곳 소속');
-ok(belongsToVenue(MEMBERS[3], 'v1'), '미배정은 빼지 않는다');
-ok(belongsToVenue(MEMBERS[4], 'v1'), '빈 배열도 빼지 않는다');
+ok(!belongsToVenue(MEMBERS[3], 'v1'), '미배정은 코트장 모임 대상이 아니다(2026-12-31)');
+ok(!belongsToVenue(MEMBERS[4], 'v1'), '빈 배열도 대상이 아니다');
+ok(belongsToVenue(MEMBERS[3], null), '미배정도 코트장 미지정 모임은 대상');
 ok(belongsToVenue(MEMBERS[0], null), '코트장 미지정 모임은 전원 대상');
 
 eq('v1 모임 대상',
   membersForMeeting(MEMBERS, { venueId: 'v1' }).map((m) => m.id),
-  ['m1', 'm3', 'm4', 'm5']);
+  ['m1', 'm3']);
 eq('v2 모임 대상',
   membersForMeeting(MEMBERS, { venueId: 'v2' }).map((m) => m.id),
-  ['m2', 'm3', 'm4', 'm5']);
+  ['m2', 'm3']);
 eq('코트장 미지정 모임은 활동 회원 전원',
   membersForMeeting(MEMBERS, {}).map((m) => m.id),
   ['m1', 'm2', 'm3', 'm4', 'm5']);
@@ -172,7 +173,11 @@ eq('빈 입력', membersForMeeting(null, { venueId: 'v1' }), []);
 section('참석 체크는 자기 코트에서만');
 ok(canRsvpSelf(MEMBERS[0], { venueId: 'v1' }), '자기 코트 모임은 누른다');
 ok(!canRsvpSelf(MEMBERS[0], { venueId: 'v2' }), '남의 코트 모임은 못 누른다');
-ok(canRsvpSelf(MEMBERS[3], { venueId: 'v1' }), '미배정은 아직 막지 않는다');
+ok(!canRsvpSelf(MEMBERS[3], { venueId: 'v1' }), '미배정은 코트장 모임에 참석 체크를 못 한다');
+ok(rsvpBlockReason(MEMBERS[3], { venueId: 'v1' }, '수도공고').includes('배정'), '미배정은 배정 안내를 본다');
+eq('v1 모임 미배정 수', unassignedForMeeting(MEMBERS, { venueId: 'v1' }), 2);
+eq('코트장 미지정 모임은 미배정 안내 없음', unassignedForMeeting(MEMBERS, {}), 0);
+ok(membersForMeeting([{ id: 'x', status: '활동' }], { venueId: 'v9' }).length === 0, '배정된 사람이 없으면 클럽 전체로 대신하지 않는다');
 ok(canRsvpSelf(MEMBERS[0], { venueId: null }), '코트장 미지정 모임은 누구나');
 ok(!canRsvpSelf(MEMBERS[0], { venueId: 'v1', canceled: true }), '취소된 모임은 못 누른다');
 ok(!canRsvpSelf(null, { venueId: 'v1' }), '내 정보가 없으면 못 누른다');
@@ -195,7 +200,7 @@ eq('코트장 미지정 모임은 구분 없음', meetingTie(MEMBERS[0], { venue
 eq('코트장이 하나뿐인 클럽은 구분 없음', meetingTie(MEMBERS[0], { venueId: 'v2' }, 1), 'plain');
 eq('취소된 모임은 구분 없음', meetingTie(MEMBERS[0], { venueId: 'v1', canceled: true }, 2), 'plain');
 eq('내 정보를 아직 못 읽었으면 구분 없음', meetingTie(null, { venueId: 'v2' }, 2), 'plain');
-eq('미배정 회원은 다 내 코트', meetingTie(MEMBERS[3], { venueId: 'v2' }, 2), 'mine');
+eq('미배정 회원은 구분 없음(어느 코트 모임 대상도 아니다)', meetingTie(MEMBERS[3], { venueId: 'v2' }, 2), 'plain');
 
 section('코트장 드롭다운 — 내 코트를 맨 위로');
 {
@@ -271,18 +276,21 @@ section('같은 모임이 두 번 — 하나만 남기기 (앱 주인 제보: 10
   eq('시간이 다르면 겹치지 않는다', clashingDates(have, { ...base, time: '08:00' }, ['2026-10-11']), []);
 }
 
+/* m4·m5 를 v1 에 배정한 명단 — 명단·요약 셈 검사용 */
+const MEMBERS_V1 = MEMBERS.map((m) => (m.id === 'm4' || m.id === 'm5' ? { ...m, venueIds: ['v1'] } : m));
+
 /* ---------- 명단 나누기 ---------- */
 section('명단 — 참석 · 불참 · 미응답을 따로 (헷갈리지 않게)');
 {
   const mt = { venueId: 'v1', rsvp: { m1: 'yes', m3: 'no', m4: 'maybe', m2: 'yes' }, guests: [{ name: '게스트1' }] };
-  const g = rsvpGroups(MEMBERS, mt);
+  const g = rsvpGroups(MEMBERS_V1, mt);
   eq('참석', g.yes.map((x) => x.id), ['m1']);
   eq('불참', g.no.map((x) => x.id), ['m3']);
   eq('미응답 — 예전 미정 포함, 이름순', g.none.map((x) => x.name), ['미배정', '빈배열']);
   eq('게스트는 따로', g.guests.map((x) => x.name), ['게스트1']);
   eq('남의 코트 사람(m2)은 어디에도 안 들어간다', [...g.yes, ...g.no, ...g.none].some((x) => x.id === 'm2'), false);
   eq('휴면 회원은 빠진다', [...g.yes, ...g.no, ...g.none].some((x) => x.id === 'm6'), false);
-  const s = rsvpSummary(MEMBERS, mt);
+  const s = rsvpSummary(MEMBERS_V1, mt);
   eq('숫자가 현황 한 줄과 같다', [g.yes.length, g.no.length, g.none.length, g.yes.length + g.guests.length],
     [s.yes, s.no, s.none, s.going]);
   eq('빈 모임도 버틴다', rsvpGroups([], null), { yes: [], no: [], none: [], guests: [], wait: [] });
@@ -305,8 +313,8 @@ section('현황 요약 — 명단을 안 그려도 상태를 안다');
     rsvp: { m1: 'yes', m3: 'no', m4: 'maybe' },
     guests: [{ name: '게스트1' }],
   };
-  const s = rsvpSummary(MEMBERS, mt);
-  eq('대상 인원', s.target, 4);          // m1 m3 m4 m5
+  const s = rsvpSummary(MEMBERS_V1, mt);
+  eq('대상 인원', s.target, 4);          // m1 m3 m4 m5 (m4·m5 를 v1 에 배정한 명단)
   eq('참석', s.yes, 1);
   eq('불참', s.no, 1);
   /* ⚠️ '미정'은 고를 수 없게 됐다. 예전에 저장된 값은 **미응답에 포함**해
@@ -324,13 +332,13 @@ section('현황 요약 — 명단을 안 그려도 상태를 안다');
 }
 {
   const s = rsvpSummary(MEMBERS, { venueId: 'v2' });
-  eq('아무도 안 답하면 전원 미응답', [s.target, s.none, s.answered], [4, 4, 0]);
+  eq('아무도 안 답하면 전원 미응답', [s.target, s.none, s.answered], [2, 2, 0]);   // m2 m3 — 미배정 m4·m5 는 빠진다
 }
 {
   /* 다른 코트 사람의 응답이 섞여 있어도 이 모임 집계에는 안 들어간다 */
   const s = rsvpSummary(MEMBERS, { venueId: 'v1', rsvp: { m2: 'yes' } });
   eq('남의 코트 응답은 안 센다', s.yes, 0);
-  eq('대상은 그대로', s.target, 4);
+  eq('대상은 그대로', s.target, 2);   // m1 m3
 }
 eq('빈 입력에도 죽지 않는다', rsvpSummary(null, null).target, 0);
 

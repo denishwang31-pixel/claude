@@ -22,8 +22,7 @@ import {
 } from '../../src/lib/firestore';
 import { dowName } from '../../src/lib/schedule';
 import { ddayOf, tournamentState, T_STATE } from '../../src/lib/agenda';
-import { membersInScope } from '../../src/lib/scope';
-import { canRsvpSelf, rsvpBlockReason, splitByTie } from '../../src/lib/scheduleView';
+import { canRsvpSelf, rsvpBlockReason, splitByTie, membersForMeeting } from '../../src/lib/scheduleView';
 import { normalizeAsk, deadlineLabel } from '../../src/lib/rsvpAsk';
 
 /* 한국 시각 [YYYY-MM-DD, HH:MM] — 투표 마감 D-day(서버와 같은 기준) */
@@ -174,7 +173,7 @@ export default function Home() {
      0 보다 작아지지 않게 막는다 — 명단이 바뀌는 중에 음수가 스칠 수 있다. */
   const answeredCount = rsvpVals.filter((v) => isAnswered(v)).length;
   const unanswered = meeting
-    ? Math.max(0, membersInScope(members, meeting.venueId || null).length - answeredCount) : 0;
+    ? Math.max(0, membersForMeeting(members, meeting).length - answeredCount) : 0;   // 그 코트장 배정 회원만(scheduleView)
   const myRsvp = meeting?.rsvp?.[me];
 
   /* D-day 문구. 계산을 새로 만들지 않고 일정 화면이 쓰는 것을 그대로

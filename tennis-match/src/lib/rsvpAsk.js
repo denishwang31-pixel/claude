@@ -189,13 +189,13 @@ export function askTargetDates(cfg, nowYmd) {
   return out;
 }
 
-/** 이 모임의 대상인가 — 코트장이 정해진 모임이면 그 코트장 사람만(배정 안 된 사람은 포함) */
-function inMeeting(m, meeting) {
+/** 이 모임의 대상인가 — 코트장이 정해진 모임이면 **그 코트장에 배정된 사람만**.
+    배정 안 된 사람은 대상이 아니다(2026-12-31, scheduleView.belongsToVenue 와 같은 판단). */
+export function inMeeting(m, meeting) {
   const vid = meeting && meeting.venueId;
   if (!vid) return true;
   const ids = m && m.venueIds;
-  if (!Array.isArray(ids) || ids.length === 0) return true;
-  return ids.includes(vid);
+  return Array.isArray(ids) && ids.includes(vid);
 }
 
 /** 아직 답하지 않은 회원 — 자동·수동 모두 이 명단에만 보낸다 */
@@ -345,7 +345,7 @@ export function changeDigest(clubName, names, meeting) {
 }
 
 export default {
-  DEFAULT_RSVP_ASK, RSVP_DAYS_BEFORE, RSVP_MAX_SENDS, normalizeAsk, shiftYmd, askSchedule, askDateFor,
+  inMeeting, DEFAULT_RSVP_ASK, RSVP_DAYS_BEFORE, RSVP_MAX_SENDS, normalizeAsk, shiftYmd, askSchedule, askDateFor,
   deadlineFor, deadlinePassed, dueAskKey, isAskDue, askTargetDates, pendingVoters, askProgress,
   shortWhen, askMessage, askSummary, changeMessage, changedAnswers, pushWorthyChanges, changeDigest,
 };

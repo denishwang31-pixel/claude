@@ -25,7 +25,7 @@ import {
   normalizeAsk, pendingVoters, askSchedule, deadlineFor, deadlinePassed, shortWhen, deadlineLabel, MEETING_DEADLINE_DAYS,
 } from '../../src/lib/rsvpAsk';
 import {
-  visibleMeetings, groupByMonth, membersForMeeting, canRsvpSelf, meetingTie,
+  visibleMeetings, groupByMonth, membersForMeeting, canRsvpSelf, meetingTie, unassignedForMeeting,
   splitByTie, duplicateMeetings, clashingDates,
   rsvpBlockReason, rsvpSummary, rsvpGroups, nextRsvp, MONTH_STEP,
 } from '../../src/lib/scheduleView';
@@ -300,6 +300,7 @@ export default function Schedule() {
     const target = membersForMeeting(members, mt);
     const pending = pendingVoters(target, mt);
     const where = venueNameOf(mt);
+    if (!target.length) return flash(`${where || '이 코트장'}에 배정된 회원이 없습니다 · 회원 목록에서 코트장 배정이 필요합니다`);
     if (!pending.length) return flash('대상자가 모두 답했습니다');
     Alert.alert(
       '참석 투표 요청',
@@ -872,6 +873,18 @@ export default function Schedule() {
                           대상 {sum.target}명
                           {venueNameOf(mt) ? ` · ${venueNameOf(mt)} 소속` : ' · 전체'}
                         </Text>
+                        {/* 코트장 모임의 대상은 그 코트장에 배정된 회원만(2026-12-31). 미배정 회원을
+                           클럽 전체로 대신 채우지 않는다 — 대신 배정이 필요하다고 알린다. */}
+                        {!!mt.venueId && (sum.target === 0 || unassignedForMeeting(members, mt) > 0) && (
+                          <View style={{ marginBottom: 8, padding: 10, borderRadius: 10, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a' }}>
+                            <Text style={{ fontSize: 12, color: '#92400e', lineHeight: 17 }}>
+                              {sum.target === 0
+                                ? `${venueNameOf(mt) || '이 코트장'}에 배정된 회원이 없어 참석 대상이 비어 있습니다.`
+                                : `코트장 미배정 회원 ${unassignedForMeeting(members, mt)}명은 이 모임 대상에서 빠져 있습니다.`}
+                              {isAdmin ? ' 회원 목록에서 코트장 배정이 필요합니다.' : ' 운영진에게 코트장 배정을 요청해 주세요.'}
+                            </Text>
+                          </View>
+                        )}
                         {/* 명단을 참석 · 불참 · 미응답으로 나눠 제목을 단다.
                            예전엔 참석자 칩과 아래 "대신 처리" 칩이 제목 없이 이어져서
                            어느 줄이 참석이고 어느 줄이 미응답인지 헷갈렸다(앱 주인). */}
