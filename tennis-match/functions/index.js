@@ -1097,6 +1097,30 @@ exports.liveTournament = onRequest({ ...REGION, cors: true, maxInstances: 5 }, a
       await Promise.all(cids.map(async (cid) => { names[cid] = String((await db.collection('clubs').doc(cid).get()).data()?.name || ''); }));
       return res.json({ ok: true, list: todayPublicTournaments(raw.map((t) => ({ ...t, club: names[t.c] || '' })), today) });
     }
+    /* 모임(정기 모임 포함) 대진표 — /meet?c=클럽&m=모임 (2027-01-02, shared/meetingLive.js).
+       ⚠️ 운영진이 [대진표 웹 링크]를 눌러 publicView 를 켠 모임만. 이름·점수·시간·장소만 준다.
+          회원 문서는 대진에 나온 사람만, 이름 칸만 읽는다 */
+    if (req.query?.m != null) {
+      const cid = String(req.query?.c || '');
+      const mid = String(req.query?.m || '');
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(cid) || !/^[A-Za-z0-9_-]{1,64}$/.test(mid)) return fail(400, '링크 주소가 잘못되었습니다.');
+      const cref = db.collection('clubs').doc(cid);
+      const ms = await cref.collection('meetings').doc(mid).get();
+      const mt = ms.exists ? ms.data() : null;
+      if (!mt || mt.publicView !== true) return fail(404, '공개되지 않았거나 없는 모임입니다. 운영진에게 링크를 다시 받아 주세요.');
+      const { meetingLiveView, memberIdsInMatches } = await import('./shared/meetingLive.js');
+      const ids = memberIdsInMatches(mt.matches).slice(0, 200);
+      const [cs, vs, docs] = await Promise.all([
+        cref.get(),
+        mt.venueId ? cref.collection('venues').doc(String(mt.venueId)).get() : Promise.resolve(null),
+        ids.length ? db.getAll(...ids.map((id) => cref.collection('members').doc(id))) : Promise.resolve([]),
+      ]);
+      const names = {};
+      docs.forEach((d) => { if (d.exists) names[d.id] = String(d.data()?.name || ''); });
+      const club = cs.data() || {};
+      const venue = vs && vs.exists ? vs.data() : null;
+      return res.json({ ok: true, at: Date.now(), ...meetingLiveView(mt, names, { club: club.name || '', venue, roundMinutes: club.settings?.roundMinutes }) });
+    }
     const clubId = String(req.query?.c || '');
     const tid = String(req.query?.t || '');
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(clubId) || !/^[A-Za-z0-9_-]{1,64}$/.test(tid)) return fail(400, '링크 주소가 잘못되었습니다.');

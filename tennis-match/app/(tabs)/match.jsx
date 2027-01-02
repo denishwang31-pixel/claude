@@ -2,7 +2,9 @@
    ⚠️ 이전 버전은 "가장 가까운 모임 1건"만 다뤄서 여러 일정 중 첫 경기만 보였음.
       이제 코트장(드롭다운) + 날짜(가로 스크롤)로 원하는 모임을 골라 편성/조회한다. */
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { View, Text, ScrollView, Pressable, Alert, Modal } from 'react-native';
+import { View, Text, ScrollView, Pressable, Alert, Modal, Share } from 'react-native';
+import { meetingLiveUrl } from '../../src/lib/meetingLive';
+import { firebaseConfig } from '../../firebaseConfig';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import { useApp } from '../_layout';
@@ -1379,6 +1381,28 @@ export default function Match() {
                 </View>
               )}
             </Card>
+          )}
+
+          {/* 대진표 웹 링크(2027-01-02, 앱 주인) — 대회처럼 앱이 없는 사람도 브라우저로 본다(/meet, src/lib/meetingLive.js).
+             운영진이 누르면 이 모임만 공개(publicView)를 켜고 주소를 보낸다. 공개된 모임은 회원도 링크를 보낼 수 있다. */}
+          {matches.length > 0 && meeting && (isAdmin || meeting.publicView) && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: S.md }}>
+              <Btn small tone="ghost" onPress={async () => {
+                try {
+                  if (!meeting.publicView) await updateMeeting(clubId, meeting.id, { publicView: true });
+                  await Share.share({
+                    message: `[${meeting.title || (meeting.recurring ? '정기 모임' : '모임')} ${meeting.date} ${meeting.time || ''}] 대진표\n${meetingLiveUrl(firebaseConfig.projectId, clubId, meeting.id)}`,
+                  });
+                } catch (e) { flash('링크를 만들지 못했습니다. 잠시 뒤 다시 해 주세요'); }
+              }}>🔗 대진표 웹 링크 보내기</Btn>
+              {isAdmin && meeting.publicView && (
+                <Pressable hitSlop={8} onPress={() => updateMeeting(clubId, meeting.id, { publicView: false })
+                  .then(() => flash('웹 공개를 껐습니다 — 보낸 링크로는 더 이상 볼 수 없습니다'))
+                  .catch(() => flash('바꾸지 못했습니다'))}>
+                  <Text style={{ fontSize: 12, color: C.sub, textDecorationLine: 'underline' }}>웹 공개 끄기</Text>
+                </Pressable>
+              )}
+            </View>
           )}
 
           {view === 'grid' ? (
