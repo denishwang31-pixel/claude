@@ -18,6 +18,8 @@ on:
       - '.github/workflows/tennis-ios-check.yml'
       - 'tennis-match/patches/**'
       - 'tennis-match/ios-check/**'
+      - 'tennis-match/src/lib/socialSignIn.js'
+      - 'tennis-match/src/lib/rnCore.js'
   workflow_dispatch:
 
 defaults:
@@ -110,7 +112,7 @@ jobs:
 
       - name: 로그인 버튼 누르기 — 카카오 · 네이버 · 애플
         run: |
-          RESULT=""
+          RESULT=""; FAIL=""
           for P in kakao naver apple; do
             BEFORE=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -ci court || true)
             CODE=0
@@ -125,9 +127,13 @@ jobs:
               | grep -v "KAKAO\|NAVER\|client_id" | cut -c1-600 | tail -60 || true
             tail -15 "$RUNNER_TEMP/out/$P.log"
             RESULT="$RESULT | $P maestro=$CODE running=$RUNNING crash=${BEFORE}->${AFTER}"
+            if [ "$AFTER" != "$BEFORE" ] || [ "$RUNNING" = "0" ]; then FAIL="$FAIL $P(앱 종료)"; fi
+            if [ "$P" != "apple" ] && [ "$CODE" != "0" ]; then FAIL="$FAIL $P(로그인 창 안 뜸)"; fi
             xcrun simctl terminate "$UDID" com.donghyun.tennismatch 2>/dev/null || true
           done
           echo "### ${{ matrix.variant }}: $RESULT" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$FAIL" ]; then echo "::error::iOS 로그인 검사 실패:$FAIL"; exit 1; fi
+          echo "iOS 로그인 검사 통과 — 카카오·네이버 로그인 창이 앱 안에 뜨고, 어느 버튼도 앱을 끄지 않았다"
 
       - name: 충돌 보고서
         if: always()

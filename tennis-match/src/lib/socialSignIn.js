@@ -57,7 +57,7 @@ export async function signInWithGoogle({ config = LIVE_SOCIAL_CONFIG, reauth = f
   /* iOS 는 iOS 유형 클라이언트, 안드로이드는 안드로이드 유형 클라이언트(2027-01-02).
      되돌아올 주소(<번들 ID>:/oauthredirect)는 둘 다 같다 — 구글이 iOS 클라이언트에도 번들 ID 주소를 받아 준다. */
   let isIOS = false;
-  try { isIOS = (await import('react-native')).Platform?.OS === 'ios'; } catch (e) { isIOS = false; }
+  try { isIOS = (await import('./rnCore')).Platform?.OS === 'ios'; } catch (e) { isIOS = false; }   // react-native 통째 import 금지(rnCore.js)
   const clientId = String((isIOS ? config?.googleIosClientId : config?.googleAndroidClientId) || '').trim();
   if (!clientId) {
     return { ok: false, error: `[G1] 구글 로그인 설정이 빠져 있습니다(${isIOS ? 'iOS' : '안드로이드'} 클라이언트 ID).` };
@@ -358,7 +358,7 @@ export async function signInWithSocialWeb(provider, { config = LIVE_SOCIAL_CONFI
   let sub = null;
   const seen = [];          // 진단용 — 들어온 주소의 앞부분만(값은 안 남김)
   try {
-    const { Linking } = await import('react-native');
+    const { Linking } = await import('./rnCore');
     sub = Linking.addEventListener('url', (e) => {
       seen.push(String(e?.url || '').split('?')[0].slice(0, 40));
       if (parseSocialReturn(e?.url).state === state) lateUrl = e.url;
@@ -381,7 +381,7 @@ export async function signInWithSocialWeb(provider, { config = LIVE_SOCIAL_CONFI
                 로그인·동의 화면 없이 바로 넘어갔다 — 크롬에 로그인이 안 돼 있어도(2026-10-02 앱 주인).
                 다른 아이디로 들어갈 수도, 검수용 화면을 찍을 수도 없었다. 앱 안 화면은 기록을 남기지 않는다.
         iOS 는 바깥 창 그대로. */
-  const RN = await import('react-native');
+  const RN = await import('./rnCore');   // ⚠️ react-native 통째 import 는 iOS 에서 앱을 죽인다(rnCore.js)
   const inApp = typeof openInApp === 'function' && RN.Platform?.OS === 'android'
     && (provider === PROVIDERS.KAKAO || provider === PROVIDERS.NAVER);
   let result = null;

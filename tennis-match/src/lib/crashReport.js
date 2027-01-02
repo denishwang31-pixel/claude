@@ -299,7 +299,7 @@ async function whenSignedIn(fn) {
 async function appInfo() {
   const out = { version: '', updateId: '', platform: '', os: '' };
   try {
-    const RN = await import('react-native');
+    const RN = await import('./rnCore');   // react-native 통째 import 금지(rnCore.js)
     out.platform = RN.Platform?.OS || '';
     out.os = String(RN.Platform?.Version ?? '');
   } catch (e) { /* 없으면 빈칸 */ }

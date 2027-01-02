@@ -119,6 +119,23 @@ console.log('[iOS 로그인 창 — 창을 못 찾아 앱이 꺼지지 않게 (2
   ok(pkg.dependencies?.['expo-apple-authentication'] === '~8.0.8' && pkg.dependencies?.['expo-web-browser'] === '~15.0.11', '패치한 버전과 설치 버전이 같다(버전이 바뀌면 패치를 다시 만든다)');
 }
 
+console.log('[react-native 통째 동적 import 금지 — iOS 카카오·네이버 로그인 중 종료의 원인 (2027-01-02)]');
+{
+  const { readdirSync, statSync } = await import('node:fs');
+  const walk = (d) => readdirSync(d).flatMap((f) => {
+    const p = resolve(d, f);
+    return statSync(p).isDirectory() ? walk(p) : (/\.(js|jsx)$/.test(f) ? [p] : []);
+  });
+  const files = [...walk(resolve(ROOT, 'app')), ...walk(resolve(ROOT, 'src'))];
+  const bad = files.filter((f) => {
+    const code = readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    return /import\(\s*['"]react-native['"]\s*\)|require\(\s*['"]react-native['"]\s*\)|import \* as \w+ from ['"]react-native['"]/.test(code);
+  });
+  ok(bad.length === 0, `react-native 를 통째로 불러오는 곳이 없다(iOS 에서 PushNotificationIOS getter 가 NativeEventEmitter(null) 로 앱을 죽인다): ${bad.join(', ')}`);
+  const rc = readFileSync(resolve(ROOT, 'src/lib/rnCore.js'), 'utf8');
+  ok(/import \{ Platform, Linking \} from 'react-native';/.test(rc), 'rnCore 는 필요한 이름만 정적으로 가져온다');
+}
+
 console.log('[다 갖춰지면 순서대로 나온다]');
 eq(enabledProviders(FULL, 'ios'),
   [PROVIDERS.KAKAO, PROVIDERS.NAVER, PROVIDERS.GOOGLE, PROVIDERS.APPLE],
