@@ -125,6 +125,9 @@ export default function Schedule() {
   const [kinds, setKinds] = useState(KINDS.map((k) => k.key));
   const [calMonth, setCalMonth] = useState(() => today().slice(0, 7));
   const [pickedDate, setPickedDate] = useState(null);
+  /* 홈에서 누른 일정 하나만 보기(2027-01-02, 앱 주인: 같은 날 다른 일정까지 떠서 헷갈림).
+     같은 날 다른 일정은 안내 줄의 [같은 날 다른 일정 N건]으로 연다 */
+  const [focusId, setFocusId] = useState(null);
   const sheet = useOptionSheet();
   const flash = (m) => { setToast(m); setTimeout(() => setToast(null), 2200); };
 
@@ -210,6 +213,7 @@ export default function Schedule() {
     keepFocusUntil.current = Date.now() + 1500;
     setView('list');
     setPickedDate(target.date);
+    setFocusId(target.id);
     setExpanded(target.id);
   }, [focusTick, meetings]);
 
@@ -217,6 +221,7 @@ export default function Schedule() {
     /* 방금 콕 집어 연 모임이면 되돌리지 않는다(탭 포커스가 파라미터보다 늦게 올 때가 있다) */
     if (!pendingFocus.current && Date.now() > keepFocusUntil.current) {
       setPickedDate(null);
+      setFocusId(null);
       setExpanded(null);
     }
     setCalMonth(today().slice(0, 7));
@@ -441,10 +446,17 @@ export default function Schedule() {
       && (!it.date || it.date >= today() || (it.kind === KIND.TOURNAMENT && it.state === T_STATE.UNCLOSED))),
     [agenda],
   );
-  const dayItems = useMemo(
+  const dayAll = useMemo(
     () => (pickedDate ? agenda.filter((it) => it.date === pickedDate) : []),
     [agenda, pickedDate],
   );
+  /* 홈에서 고른 일정이면 그 한 건만. 목록에서 못 찾으면(범위·종류 필터) 그날 전체로 */
+  const dayItems = useMemo(() => {
+    if (!focusId) return dayAll;
+    const one = dayAll.filter((it) => it.id === focusId);
+    return one.length ? one : dayAll;
+  }, [dayAll, focusId]);
+  const focusOthers = focusId ? dayAll.length - dayItems.length : 0;
 
   /* ---------- 대회 참가 신청 ----------
      현황이 보여야 신청을 한다. 그래서 카드에서 바로 누른다 — 대회
@@ -1161,7 +1173,7 @@ export default function Schedule() {
 
         {/* 보기 전환(목록/달력)과 종류 거르기 */}
         <AgendaControls
-          view={view} setView={(v) => { setView(v); setPickedDate(null); }}
+          view={view} setView={(v) => { setView(v); setPickedDate(null); setFocusId(null); }}
           kinds={kinds} setKinds={setKinds} counts={counts}
           monthKey={calMonth}
           onShiftMonth={(d) => { setCalMonth(shiftAgendaMonth(calMonth, d)); setPickedDate(null); }}
@@ -1176,16 +1188,29 @@ export default function Schedule() {
             <WeekStrip
               days={weekDays(today(), agenda)}
               value={pickedDate}
-              onPick={(d) => setPickedDate(pickedDate === d ? null : d)}
+              onPick={(d) => { setFocusId(null); setPickedDate(pickedDate === d ? null : d); }}
             />
-            {!!pickedDate && (
-              <Pressable onPress={() => setPickedDate(null)} hitSlop={8}
+            {!!pickedDate && (focusId && dayItems !== dayAll ? (
+              /* 홈에서 누른 일정 하나만 보는 중 — 같은 날 다른 일정은 눌러야 보인다 */
+              <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
+                <Text style={{ fontSize: 12, color: C.sub, fontWeight: '600' }}>홈에서 고른 일정</Text>
+                {focusOthers > 0 && (
+                  <Pressable onPress={() => setFocusId(null)} hitSlop={8}>
+                    <Text style={{ fontSize: 12, color: C.green2, fontWeight: '700' }}>{`같은 날 다른 일정 ${focusOthers}건`}</Text>
+                  </Pressable>
+                )}
+                <Pressable onPress={() => { setFocusId(null); setPickedDate(null); setExpanded(null); }} hitSlop={8}>
+                  <Text style={{ fontSize: 12, color: C.green2, fontWeight: '700' }}>전체 일정</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable onPress={() => { setFocusId(null); setPickedDate(null); }} hitSlop={8}
                 style={{ alignSelf: 'center', marginTop: 8 }}>
                 <Text style={{ fontSize: 12, color: C.green2, fontWeight: '600' }}>
                   {pickedDate.slice(5).replace('-', '월 ')}일만 보는 중 · 해제
                 </Text>
               </Pressable>
-            )}
+            ))}
           </View>
         )}
 
@@ -1193,7 +1218,7 @@ export default function Schedule() {
           <>
             <CalendarView
               monthKey={calMonth} items={agenda} today={today()}
-              selected={pickedDate} onSelect={setPickedDate}
+              selected={pickedDate} onSelect={(d) => { setFocusId(null); setPickedDate(d); }}
             />
             {!pickedDate && (
               <Text style={{
