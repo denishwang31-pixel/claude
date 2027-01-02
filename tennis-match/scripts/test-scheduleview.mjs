@@ -10,7 +10,7 @@
 import {
   monthKey, monthLabel, shiftMonth, MONTH_STEP, windowEnd, visibleMeetings,
   groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf, unassignedForMeeting,
-  AUDIENCE, meetingAudience, inAudience, allowsOutside, audienceVenueOf,
+  AUDIENCE, meetingAudience, inAudience, allowsOutside, audienceVenueOf, filterByName,
   rsvpBlockReason, rsvpSummary, rsvpGroups, nextRsvp, meetingTie,
   splitMine, splitByTie, groupByDate, groupByVenue, meetingSlot, duplicateMeetings, clashingDates,
 } from '../src/lib/scheduleView.js';
@@ -291,6 +291,14 @@ ok(canRsvpSelf(MEMBERS[3], { venueId: 'v1', audience: 'club' }), '미배정 회�
 ok(!canRsvpSelf(MEMBERS[3], { venueId: 'v1', audience: 'venue' }), '미배정 회원은 코트장 회원 모임엔 못 한다');
 eq('클럽 전체 모임은 배정 안내 없음', unassignedForMeeting(MEMBERS, { venueId: 'v1', audience: 'club' }), 0);
 eq('클럽 전체 모임은 내 코트/다른 코트 구분 없음', meetingTie(MEMBERS[1], { venueId: 'v1', audience: 'club' }, 2), 'plain');
+section('이름으로 좁히기(참석 체크 검색)');
+{
+  const L = [{ name: '김 가나' }, { name: 'Tom Lee' }, { name: '다라' }];
+  eq('띄어쓰기 무시', filterByName(L, '김가').map((m) => m.name), ['김 가나']);
+  eq('대소문자 무시', filterByName(L, 'tomle').map((m) => m.name), ['Tom Lee']);
+  eq('빈 검색어면 그대로', filterByName(L, '  ').length, 3);
+  eq('없으면 빈 목록', filterByName(L, '없음'), []);
+}
 section('모집 대상 그룹 — 코트장과 따로 고른 그룹(audienceVenueId)');
 eq('그룹 대상 회식(코트장 없음)은 그 그룹 회원만',
   membersForMeeting(MEMBERS, { kind: 'dinner', audience: 'venue', audienceVenueId: 'v1' }).map((m) => m.id), ['m1', 'm3']);

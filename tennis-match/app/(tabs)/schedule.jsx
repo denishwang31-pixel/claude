@@ -26,7 +26,7 @@ import {
 } from '../../src/lib/rsvpAsk';
 import {
   visibleMeetings, groupByMonth, membersForMeeting, canRsvpSelf, meetingTie, unassignedForMeeting,
-  AUDIENCE, AUDIENCE_LABEL, meetingAudience, allowsOutside, audienceVenueOf,
+  AUDIENCE, AUDIENCE_LABEL, meetingAudience, allowsOutside, audienceVenueOf, filterByName,
   splitByTie, duplicateMeetings, clashingDates,
   rsvpBlockReason, rsvpSummary, rsvpGroups, nextRsvp, MONTH_STEP,
 } from '../../src/lib/scheduleView';
@@ -112,6 +112,10 @@ export default function Schedule() {
   const [editing, setEditing] = useState(null);  // 수정 중인 모임
   const [loadOpen, setLoadOpen] = useState(false);   // [이전 모임 불러오기] 목록 펼침
   const [expanded, setExpanded] = useState(null);   // 명단을 펼친 모임
+  /* 대신 처리 명단 검색(2027-01-02) — 펼친 모임이 바뀌면 비운다 */
+  const [rsvpQ, setRsvpQ] = useState('');
+  const [rsvpPending, setRsvpPending] = useState(false);   // 미응답만 보기
+  useEffect(() => { setRsvpQ(''); setRsvpPending(false); }, [expanded]);
   const [toast, setToast] = useState(null);
   const [settle, setSettle] = useState(null);   // [정산 만들기] 초안(meetingKind.settlementDraft)
   const [ads, setAds] = useState([]);
@@ -988,8 +992,28 @@ export default function Schedule() {
                               {'  '}<Text style={{ color: C.faint, fontWeight: '800' }}>□ 미응답</Text>
                               {'  '}🔗 본인이 카톡 링크로 답함
                             </Text>
+                            {/* 이름 검색 · 미응답만(2027-01-02, 앱 주인) — 대상이 많으면 칩 사이에서 찾기 어렵다 */}
+                            {(() => {
+                              const all = membersForMeeting(members, mt);
+                              const shown = filterByName(all, rsvpQ).filter((m) => !rsvpPending || !mt.rsvp?.[m.id]);
+                              return (
+                                <View style={{ marginBottom: 8 }}>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                    <View style={{ flex: 1 }}>
+                                      <Field placeholder="이름으로 찾기" value={rsvpQ} onChangeText={setRsvpQ} />
+                                    </View>
+                                    <Chip tone={rsvpPending ? 'green' : 'outline'} onPress={() => setRsvpPending(!rsvpPending)}>미응답만</Chip>
+                                  </View>
+                                  {(rsvpQ.trim() || rsvpPending) && (
+                                    <Text style={{ fontSize: 10.5, color: C.faint, marginTop: 4 }}>
+                                      {shown.length ? `${all.length}명 중 ${shown.length}명` : (rsvpQ.trim() ? `"${rsvpQ.trim()}" 이름이 이 모임 대상에 없습니다` : '미응답인 사람이 없습니다')}
+                                    </Text>
+                                  )}
+                                </View>
+                              );
+                            })()}
                             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-                              {membersForMeeting(members, mt).map((m) => {
+                              {filterByName(membersForMeeting(members, mt), rsvpQ).filter((m) => !rsvpPending || !mt.rsvp?.[m.id]).map((m) => {
                                 const v = mt.rsvp?.[m.id];
                                 const on = v === RSVP.YES;
                                 return (

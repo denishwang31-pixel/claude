@@ -153,6 +153,17 @@ export function inAudience(member, meeting) {
   return belongsToVenue(member, audienceVenueOf(meeting));
 }
 
+/**
+ * 이름으로 좁히기(2027-01-02, 앱 주인: 참석 체크할 때 검색) — 띄어쓰기·대소문자 무시, 글자가 들어 있으면.
+ * 빈 검색어면 그대로 돌려준다.
+ */
+export function filterByName(list = [], q = '') {
+  const norm = (x) => String(x || '').replace(/\s+/g, '').toLowerCase();
+  const k = norm(q);
+  if (!k) return list || [];
+  return (list || []).filter((m) => norm(m?.name).includes(k));
+}
+
 /** 외부 참가자를 더할 수 있는 모임인가 */
 export const allowsOutside = (meeting) => meetingAudience(meeting) === AUDIENCE.OPEN;
 
@@ -414,6 +425,6 @@ export default {
   rsvpGroups,
   monthKey, monthLabel, shiftMonth, MONTH_STEP, windowEnd, visibleMeetings,
   groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf, unassignedForMeeting,
-  AUDIENCE, AUDIENCE_LABEL, meetingAudience, inAudience, allowsOutside, audienceVenueOf,
+  AUDIENCE, AUDIENCE_LABEL, meetingAudience, inAudience, allowsOutside, audienceVenueOf, filterByName,
   rsvpBlockReason, rsvpSummary,
 };
