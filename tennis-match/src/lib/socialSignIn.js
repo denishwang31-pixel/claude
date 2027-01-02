@@ -33,8 +33,19 @@ import {
   browserCandidates, isNoBrowserError,
   PROVIDERS, makeState, authorizeUrl, socialReturnUrl, parseSocialReturn, socialAuthErrorText,
   matchLateReturn, socialClosedHint, LATE_WAIT_MS, HANDOFF_POLL_MS, PENDING_TTL_MS, socialResultUrl,
-  customTokenUid,
+  customTokenUid, iosAuthSessionSafe, IOS_OLD_BUILD_TEXT,
 } from './social';
+
+/** iOS 이고 로그인 창 모듈 수정이 없는 예전 빌드인가(social.js IOS_SAFE_AUTH_BUILD) */
+async function iosOldBuild() {
+  try {
+    const [RN, app] = await Promise.all([import('react-native'), import('expo-application')]);
+    if (RN.Platform?.OS !== 'ios') return false;
+    return !iosAuthSessionSafe(app?.nativeBuildVersion);
+  } catch (e) {
+    return false;
+  }
+}
 import { LIVE_SOCIAL_CONFIG } from './socialConfig';
 
 /* 구글 OAuth 주소. 고정값이라 네트워크로 가져올 필요가 없다. */
@@ -59,6 +70,7 @@ export async function signInWithGoogle({ config = LIVE_SOCIAL_CONFIG, reauth = f
   let isIOS = false;
   try { isIOS = (await import('react-native')).Platform?.OS === 'ios'; } catch (e) { isIOS = false; }
   const clientId = String((isIOS ? config?.googleIosClientId : config?.googleAndroidClientId) || '').trim();
+  if (isIOS && await iosOldBuild()) return { ok: false, error: `[G15] ${IOS_OLD_BUILD_TEXT}` };
   if (!clientId) {
     return { ok: false, error: `[G1] 구글 로그인 설정이 빠져 있습니다(${isIOS ? 'iOS' : '안드로이드'} 클라이언트 ID).` };
   }
@@ -241,6 +253,8 @@ export async function signInWithGoogle({ config = LIVE_SOCIAL_CONFIG, reauth = f
  *          authorizationCode — 계정 삭제 때 애플 토큰 철회(revoke)에 쓴다(5분 안에 한 번만 쓸 수 있다)
  */
 export async function signInWithApple({ reauth = false } = {}) {
+  /* 예전 iOS 빌드의 애플 모듈은 창을 못 찾으면 앱을 종료한다(fatalError) — 누르지 않게 막는다 */
+  if (await iosOldBuild()) return { ok: false, error: `[A11] ${IOS_OLD_BUILD_TEXT}` };
   /* ---- 1. 네이티브 모듈 (여기서만) ---- */
   let Apple;
   let Crypto;
@@ -382,6 +396,20 @@ export async function signInWithSocialWeb(provider, { config = LIVE_SOCIAL_CONFI
                 다른 아이디로 들어갈 수도, 검수용 화면을 찍을 수도 없었다. 앱 안 화면은 기록을 남기지 않는다.
         iOS 는 바깥 창 그대로. */
   const RN = await import('react-native');
+  /* 예전 iOS 빌드: 로그인 창(ASWebAuthenticationSession)을 띄우다 앱이 꺼졌다 — Safari 로 연다.
+     결과 주소가 앱을 다시 열면 app/_layout.jsx 의 handleLateSocialUrl 이, 손으로 돌아오면
+     checkPendingSocial 이 서버에 맡겨 둔 결과로 로그인을 마친다(기억 pending 은 남겨 둔다). */
+  if (RN.Platform?.OS === 'ios' && await iosOldBuild()) {
+    try { sub?.remove?.(); } catch (e) { /* 이미 떨어졌다 */ }
+    try {
+      await RN.Linking.openURL(url);
+    } catch (e) {
+      await clearPending();
+      return { ok: false, error: `[S14] Safari 를 열지 못했습니다. ${String(e?.message || '')}`.trim() };
+    }
+    const who = provider === PROVIDERS.NAVER ? '네이버' : '카카오';
+    return { ok: false, cancelled: true, error: '', hint: `Safari 에서 ${who} 로그인을 마친 뒤 「Court 에서 열기」를 누르거나 Court 로 돌아오면 자동으로 이어집니다.` };
+  }
   const inApp = typeof openInApp === 'function' && RN.Platform?.OS === 'android'
     && (provider === PROVIDERS.KAKAO || provider === PROVIDERS.NAVER);
   let result = null;

@@ -498,6 +498,20 @@ export function customTokenUid(token) {
    로그인 화면으로 돌아간다(앱 주인이 겪음 — 네이버는 됐다).
    그래서 연 로그인의 state 를 잠깐 기억해 두고, 늦게 온 주소도 그 state 와
    맞으면 받아 준다. 남이 만든 주소로 들어오는 것은 state 가 막는다. */
+/* iOS 로그인 창 안전 빌드 (2027-01-02)
+   TestFlight 빌드 2 에서 카카오·네이버 로그인을 누르면 앱이 꺼졌다. 로그인 창 모듈(expo-web-browser ·
+   expo-apple-authentication, SDK 54)이 화면 창을 낡은 방식(keyWindow)으로 찾다 실패하는 것으로 보고
+   patches/ 로 고쳤다 — 이 수정은 **빌드 3 부터** 들어간다. 그 전 빌드에서는
+     · 카카오·네이버: 로그인 창 대신 Safari 로 연다. 결과는 앱으로 돌아올 때(주소·앱 복귀) 이어서 마친다.
+     · 구글·애플: 창 모듈을 피할 길이 없어 누르면 새 버전 안내만 한다(앱이 꺼지지 않게). */
+export const IOS_SAFE_AUTH_BUILD = 3;
+/** 이 iOS 빌드에서 로그인 창 모듈을 써도 되는가. 빌드 번호를 못 읽으면 안전하다고 보지 않는다 */
+export function iosAuthSessionSafe(buildVersion) {
+  const n = parseInt(String(buildVersion ?? '').trim(), 10);
+  return Number.isFinite(n) && n >= IOS_SAFE_AUTH_BUILD;
+}
+export const IOS_OLD_BUILD_TEXT = '이 버전(TestFlight 빌드 2)에서는 이 로그인을 쓸 수 없습니다. 새 버전이 나오면 업데이트해 주세요. 지금은 카카오·네이버·이메일로 로그인해 주세요.';
+
 export const PENDING_TTL_MS = 10 * 60 * 1000;   // 로그인 창을 연 뒤 이 시간 안에 온 것만
 export const LATE_WAIT_MS = 4000;               // 창이 닫힌 뒤 결과를 더 기다리는 시간
 export const HANDOFF_POLL_MS = 20000;           // 그래도 없으면 서버에 맡겨 둔 결과를 찾는 시간
@@ -675,7 +689,7 @@ export default {
   configFromExtra, unknownKeys,
   GOOGLE_SCOPES, googleRedirectUri, googleErrorText,
   KNOWN_BROWSERS, browserCandidates, isNoBrowserError,
-  SOCIAL_AUTH_HOST, socialRedirectUri, socialReturnUrl, makeState, authorizeUrl,
+  SOCIAL_AUTH_HOST, socialRedirectUri, socialReturnUrl, makeState, authorizeUrl, iosAuthSessionSafe, IOS_SAFE_AUTH_BUILD,
   parseSocialReturn, customTokenUid, socialAuthErrorText,
   providerReady, enabledProviders, missingFor, googleClientMixup,
   appleGap, socialReadiness, needsNativeRebuild, SETUP,
