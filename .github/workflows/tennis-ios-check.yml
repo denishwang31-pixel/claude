@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [patched, unpatched]
+        variant: [patched]
     env:
       GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
       GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.GOOGLE_ANDROID_CLIENT_ID }}
@@ -119,6 +119,10 @@ jobs:
             RUNNING=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -c "com.donghyun.tennismatch" || true)
             AFTER=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -ci court || true)
             echo "== $P: maestro=$CODE 앱실행중=$RUNNING 충돌보고서 ${BEFORE}→${AFTER}"
+            echo "--- $P 앱 로그(오류 관련, 최근 2분)"
+            xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'process == "Court"' 2>/dev/null \
+              | grep -iE "exception|error|fatal|unhandled|javascript|TypeError|ReferenceError|undefined is not|invariant|ErrorRecovery|updates" \
+              | grep -v "KAKAO\|NAVER\|client_id" | cut -c1-600 | tail -60 || true
             tail -15 "$RUNNER_TEMP/out/$P.log"
             RESULT="$RESULT | $P maestro=$CODE running=$RUNNING crash=${BEFORE}->${AFTER}"
             xcrun simctl terminate "$UDID" com.donghyun.tennismatch 2>/dev/null || true
