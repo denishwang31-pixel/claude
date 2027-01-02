@@ -41,6 +41,8 @@ jobs:
       KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
       NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
       EXPO_NO_TELEMETRY: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '240000'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
     steps:
       - uses: actions/checkout@v4
 
@@ -116,7 +118,18 @@ jobs:
           for P in kakao naver apple; do
             BEFORE=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -ci court || true)
             CODE=0
-            maestro --udid "$UDID" test "ios-check/$P.yaml" --test-output-dir "$RUNNER_TEMP/out/$P" > "$RUNNER_TEMP/out/$P.log" 2>&1 || CODE=$?
+            for TRY in 1 2 3; do
+              CODE=0
+              maestro --udid "$UDID" test "ios-check/$P.yaml" --test-output-dir "$RUNNER_TEMP/out/$P" > "$RUNNER_TEMP/out/$P.log" 2>&1 || CODE=$?
+              NOW=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -ci court || true)
+              [ "$CODE" = "0" ] && break
+              [ "$NOW" != "$BEFORE" ] && break          # 앱이 꺼졌으면 다시 하지 않는다(결과 그대로)
+              if grep -q "MaestroSessionManager\|driver\|XCTest" "$RUNNER_TEMP/out/$P.log"; then
+                echo "  ($P 시도 $TRY: Maestro 드라이버 문제 — 다시 시도)"; sleep 10; continue
+              fi
+              break
+            done
+            grep -E "COMPLETED|FAILED|SKIPPED|WARNED|Element not found|Assertion" "$RUNNER_TEMP/out/$P.log" | head -20 || true
             sleep 5
             RUNNING=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -c "com.donghyun.tennismatch" || true)
             AFTER=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -ci court || true)
@@ -125,7 +138,7 @@ jobs:
             xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'process == "Court"' 2>/dev/null \
               | grep -iE "exception|error|fatal|unhandled|javascript|TypeError|ReferenceError|undefined is not|invariant|ErrorRecovery|updates" \
               | grep -v "KAKAO\|NAVER\|client_id" | cut -c1-600 | tail -60 || true
-            tail -15 "$RUNNER_TEMP/out/$P.log"
+            tail -8 "$RUNNER_TEMP/out/$P.log"
             RESULT="$RESULT | $P maestro=$CODE running=$RUNNING crash=${BEFORE}->${AFTER}"
             if [ "$AFTER" != "$BEFORE" ] || [ "$RUNNING" = "0" ]; then FAIL="$FAIL $P(앱 종료)"; fi
             if [ "$P" != "apple" ] && [ "$CODE" != "0" ]; then FAIL="$FAIL $P(로그인 창 안 뜸)"; fi
