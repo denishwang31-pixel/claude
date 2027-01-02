@@ -1,11 +1,11 @@
 /* ============================================================
    모임(정기 모임 포함) 대진표 웹 공유 (2027-01-02, 앱 주인)
 
-   대회의 외부 공개(/live?c=&t=)처럼, 모임 대진표도 앱이 없는 사람이
-   카톡 안 브라우저로 본다: /meet?c=클럽&m=모임.
-   운영진이 모임 카드의 [대진표 웹 링크]를 누르면 그 모임에 publicView:true 가
-   켜지고 주소를 보낸다. 서버 함수 liveTournament(/api/live?c=&m=)가 이 파일의
-   meetingLiveView 로 고른 것만 돌려준다.
+   대회의 외부 공개와 같은 페이지·같은 모양으로 본다: /live?c=클럽&m=모임
+   (web/live.html — 가로 코트 · 세로 타임 대진표, 내 경기 찾기, 진행 막대).
+   앱 대진 화면의 「외부 공개 링크」(대회와 같은 카드)를 켜면 publicView:true.
+   서버 함수 liveTournament(/api/live?c=&m=)가 이 파일의 meetingLiveView 로 고른 것만 돌려준다.
+   모양은 대회 팀 대항(shared/teamLive.js 의 kind 'teams')과 같은 rounds/matches — 팀·순위만 없다.
 
    ⚠️ 내보내는 것: 모임 날짜·시간·장소·제목, 타임별 시각, 코트 이름, 선수 이름, 점수, 참석 인원 수.
       회원 id·전화·참석 명단(불참·미응답)·회비는 내보내지 않는다.
@@ -16,7 +16,7 @@ import { courtLabel } from './courtNames.js';
 
 /** 이 모임 대진표를 웹으로 볼 주소 */
 export const meetingLiveUrl = (projectId, clubId, meetingId) =>
-  `https://${projectId}.web.app/meet?c=${encodeURIComponent(clubId)}&m=${encodeURIComponent(meetingId)}`;
+  `https://${projectId}.web.app/live?c=${encodeURIComponent(clubId)}&m=${encodeURIComponent(meetingId)}`;
 
 /** 대진에 나온 회원 id(게스트 g:… 는 뺀다) — 서버가 이름만 읽어 오는 데 쓴다 */
 export function memberIdsInMatches(matches = []) {
@@ -53,6 +53,7 @@ export function meetingLiveView(meeting, names = {}, opts = {}) {
   const timeOf = Object.fromEntries(times.map((t) => [t.round, t]));
 
   const byRound = new Map();
+  const types = {};
   (mt.matches || []).forEach((m) => {
     if (!m) return;
     const r = Number(m.round) || 1;
@@ -60,29 +61,32 @@ export function meetingLiveView(meeting, names = {}, opts = {}) {
     const sc = m.score && Number.isFinite(Number(m.score.a)) && Number.isFinite(Number(m.score.b))
       ? { a: Number(m.score.a), b: Number(m.score.b), ...(m.score.tb ? { tb: { a: Number(m.score.tb.a), b: Number(m.score.tb.b) } } : {}) }
       : null;
+    const type = String(m.type || '');
+    if (type) types[type] = (types[type] || 0) + 1;
     byRound.get(r).push({
+      c: Number(m.court) || 0,
       court: courtLabel(venue, m.court),
-      courtNo: Number(m.court) || 0,
-      type: String(m.type || ''),
-      a: (m.teamA || []).map(nameOf),
-      b: (m.teamB || []).map(nameOf),
+      type,
+      a: (m.teamA || []).map(nameOf).join('·'),
+      b: (m.teamB || []).map(nameOf).join('·'),
       score: sc,
     });
   });
   const rounds = [...byRound.keys()].sort((x, y) => x - y).map((r) => ({
     round: r,
-    start: timeOf[r]?.start || '',
+    time: timeOf[r]?.start || '',
     end: timeOf[r]?.end || '',
-    games: byRound.get(r).sort((x, y) => x.courtNo - y.courtNo).map(({ courtNo, ...g }) => g),
+    matches: byRound.get(r).sort((x, y) => x.c - y.c),
   }));
 
   const going = Object.values(mt.rsvp || {}).filter((v) => v === 'yes').length + (mt.guests || []).length;
-  const done = rounds.reduce((n, r) => n + r.games.filter((g) => g.score).length, 0);
-  const total = rounds.reduce((n, r) => n + r.games.length, 0);
+  const total = rounds.reduce((n, r) => n + r.matches.length, 0);
+  const done = rounds.reduce((n, r) => n + r.matches.filter((g) => g.score).length, 0);
+  const lastRound = rounds.reduce((n, r) => (r.matches.some((g) => g.score) ? r.round : n), 0);
   return {
     kind: 'meeting',
     club: String(opts.club || ''),
-    title: String(mt.title || '').trim() || (mt.recurring ? '정기 모임' : '모임'),
+    name: String(mt.title || '').trim() || (mt.recurring ? '정기 모임' : '모임'),
     date: String(mt.date || ''),
     time: String(mt.time || ''),
     endTime: String(mt.endTime || ''),
@@ -91,6 +95,10 @@ export function meetingLiveView(meeting, names = {}, opts = {}) {
     going,
     done,
     total,
+    types,
+    progress: { done, total, lastRound },
+    teams: [],
+    standings: [],
     rounds,
   };
 }

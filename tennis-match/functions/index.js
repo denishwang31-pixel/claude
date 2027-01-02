@@ -1097,8 +1097,8 @@ exports.liveTournament = onRequest({ ...REGION, cors: true, maxInstances: 5 }, a
       await Promise.all(cids.map(async (cid) => { names[cid] = String((await db.collection('clubs').doc(cid).get()).data()?.name || ''); }));
       return res.json({ ok: true, list: todayPublicTournaments(raw.map((t) => ({ ...t, club: names[t.c] || '' })), today) });
     }
-    /* 모임(정기 모임 포함) 대진표 — /meet?c=클럽&m=모임 (2027-01-02, shared/meetingLive.js).
-       ⚠️ 운영진이 [대진표 웹 링크]를 눌러 publicView 를 켠 모임만. 이름·점수·시간·장소만 준다.
+    /* 모임(정기 모임 포함) 대진표 — /live?c=클럽&m=모임, 대회와 같은 페이지 (2027-01-02, shared/meetingLive.js).
+       ⚠️ 운영진이 대진 화면의 「외부 공개 링크」를 켠 모임만. 이름·점수·시간·장소만 준다.
           회원 문서는 대진에 나온 사람만, 이름 칸만 읽는다 */
     if (req.query?.m != null) {
       const cid = String(req.query?.c || '');

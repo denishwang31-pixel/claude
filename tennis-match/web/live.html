@@ -7,6 +7,8 @@
 <title>대진표·실시간 순위 — Court</title>
 <!--
   대회 외부 공개 페이지 — /live?c=클럽&t=대회
+  모임(정기 모임 포함) 대진표도 같은 페이지 — /live?c=클럽&m=모임 (2027-01-02, src/lib/meetingLive.js).
+  모임은 팀 대항과 같은 대진표(가로 코트·세로 타임)·내 경기 찾기·진행 막대만 그린다(팀·순위 없음).
 
   운영진이 앱에서 [외부 공개 링크]를 켜고 보낸 주소. 청백전(2팀·3팀)·팀 리그는 팀 점수판·타임별 대진. 앱이 없는 외부 참가자·
   관중이 카톡 안 브라우저로 연다. 서버 함수 liveTournament(/api/live)가
@@ -168,7 +170,7 @@
 <script>
 (function () {
   var q = new URLSearchParams(location.search);
-  var c = q.get('c') || '', t = q.get('t') || '';
+  var c = q.get('c') || '', t = q.get('t') || '', mid = q.get('m') || '';
   var app = document.getElementById('app');
   var tab = null, data = null;
   /* 타이브레이크 점수 — 있으면 「(7-5)」 작게(앱과 같다, 2026-10-30) */
@@ -297,11 +299,21 @@
     var byIdx = {};
     d.teams.forEach(function (x) { byIdx[x.idx] = x; });
     mountFind();
+    var isMeet = d.kind === 'meeting';
     var top = '<div class="club">' + esc(d.club) + '</div><h1>' + esc(d.name) + '</h1>' +
-      '<div class="meta">' + esc(d.date) + (d.rounds[0] && d.rounds[0].time ? ' ' + esc(d.rounds[0].time) : '') + ' · ' + d.done + '/' + d.total + '경기 끝남</div>' +
-      liveLine(d);
+      '<div class="meta">' + (isMeet
+        ? esc([d.date + (d.time ? ' ' + d.time + (d.endTime ? '~' + d.endTime : '') : ''), d.place, d.going ? '참석 ' + d.going + '명' : ''].filter(Boolean).join(' · '))
+        : esc(d.date) + (d.rounds[0] && d.rounds[0].time ? ' ' + esc(d.rounds[0].time) : '')) + ' · ' + d.done + '/' + d.total + '경기 끝남</div>' +
+      liveLine(d) + (isMeet && d.canceled ? '<div class="err">이 모임은 취소되었습니다.</div>' : '');
     var h = '';
     var me = findMe(d);
+    if (isMeet) {
+      /* 모임 — 팀·순위가 없다. 진행 막대만(대회 현황 맨 위와 같은 모양) */
+      var mpg = d.progress || { done: d.done, total: d.total, lastRound: 0 };
+      var mpc = mpg.total ? Math.round((mpg.done / mpg.total) * 100) : 0;
+      h += '<div class="card"><h2>🎾 모임 진행</h2><div class="prog"><b>' + mpg.done + '</b> / ' + mpg.total + '경기 끝남' + (mpg.lastRound ? ' · 마지막 입력 ' + mpg.lastRound + '타임' : '') +
+        '<div class="bar"><i style="width:' + mpc + '%"></i></div></div></div>';
+    } else {
     var st = d.standings;
     /* 승점 — 승 1·무 0.5(앱 대회 현황과 같은 기준, 서버 tourneyStats). 옛 서버면 이긴 경기 수 */
     var pts = function (r) { var p = r.pts != null ? r.pts : r.wins; return (p % 1 === 0 ? p : p.toFixed(1)); };
@@ -362,6 +374,7 @@
             return '<td' + (i === j ? ' style="color:var(--faint)"' : ' class="w"') + '>' + (i === j ? '—' : pt((d.h2h || {})[i] && d.h2h[i][j])) + '</td>';
           }).join('') + '</tr>';
         }).join('') + '</table></details>';
+    }
     }
     var order = ['남복', '여복', '혼복', '잡복', '남단식', '여단식', '혼성단식'];
     var typeLine = order.filter(function (k) { return d.types[k]; }).map(function (k) { return k + ' ' + d.types[k]; }).join(' · ');
@@ -433,7 +446,7 @@
         }).join('') + '</tr>';
       });
       (d.events || []).filter(function (e) { return !e.beforeRound || !d.rounds.some(function (r) { return r.round === e.beforeRound; }); }).forEach(function (e) { h += evRow(e); });
-      h += '</table></div><p class="note">표가 넓으면 옆으로 밀어 보세요 · 색칠된 칸 = 끝난 경기(이긴 팀 색) · 흰 칸 = 경기 전</p>';
+      h += '</table></div><p class="note">표가 넓으면 옆으로 밀어 보세요 · 색칠된 칸 = 끝난 경기' + (isMeet ? '' : '(이긴 팀 색)') + ' · 흰 칸 = 경기 전</p>';
     } else {
       h += '<p class="note">아직 대진이 없습니다.</p>';
     }
@@ -469,7 +482,7 @@
   function allNames(d) {
     var seen = {}, out = [];
     var add = function (joined) { splitNames(joined).forEach(function (n) { if (!seen[n]) { seen[n] = 1; out.push(n); } }); };
-    if (d.kind === 'teams') d.rounds.forEach(function (r) { r.matches.forEach(function (m) { add(m.a); add(m.b); }); });
+    if (d.kind === 'teams' || d.kind === 'meeting') d.rounds.forEach(function (r) { r.matches.forEach(function (m) { add(m.a); add(m.b); }); });
     /* 조별리그 — 조 순위·조 경기의 이름만(본선 「A조 1위」 같은 자리 이름은 사람이 아니다) */
     else (d.groups || []).forEach(function (g) {
       g.standings.forEach(function (r) { add(r.name); });
@@ -629,7 +642,7 @@
 
   function render() {
     var d = data;
-    if (d.kind === 'teams') { renderTeams(d); return; }
+    if (d.kind === 'teams' || d.kind === 'meeting') { renderTeams(d); return; }
     if (!d.grid || !d.grid.rounds || !d.grid.rounds.length) d.grid = gridFromGroups(d);
     mountFind();
     courtNames = {};
@@ -711,11 +724,11 @@
     load();
   });
   function load() {
-    fetch('/api/live?c=' + encodeURIComponent(c) + '&t=' + encodeURIComponent(t), { cache: 'no-store' })
+    fetch('/api/live?c=' + encodeURIComponent(c) + (mid ? '&m=' + encodeURIComponent(mid) : '&t=' + encodeURIComponent(t)), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j.ok) {
-          if (!data) app.innerHTML = '<div class="err">' + esc(j.message || '대회를 열지 못했습니다.') + '</div>';
+          if (!data) app.innerHTML = '<div class="err">' + esc(j.message || (mid ? '대진표를 열지 못했습니다.' : '대회를 열지 못했습니다.')) + '</div>';
           else { failN += 1; render(); }
           later();
           return;
@@ -736,7 +749,7 @@
     clearTimeout(rz);
     rz = setTimeout(function () { if (data && tab === 'ko' && Math.abs(app.clientWidth - lastW) > 2) { lastW = app.clientWidth; render(); } }, 150);
   });
-  if (!c || !t) app.innerHTML = '<div class="err">링크 주소가 잘못되었습니다. 운영진에게 다시 받아 주세요.</div>';
+  if (!c || (!t && !mid)) app.innerHTML = '<div class="err">링크 주소가 잘못되었습니다. 운영진에게 다시 받아 주세요.</div>';
   else load();
 })();
 </script>

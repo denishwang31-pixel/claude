@@ -1383,26 +1383,32 @@ export default function Match() {
             </Card>
           )}
 
-          {/* 대진표 웹 링크(2027-01-02, 앱 주인) — 대회처럼 앱이 없는 사람도 브라우저로 본다(/meet, src/lib/meetingLive.js).
-             운영진이 누르면 이 모임만 공개(publicView)를 켜고 주소를 보낸다. 공개된 모임은 회원도 링크를 보낼 수 있다. */}
-          {matches.length > 0 && meeting && (isAdmin || meeting.publicView) && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: S.md }}>
-              <Btn small tone="ghost" onPress={async () => {
-                try {
-                  if (!meeting.publicView) await updateMeeting(clubId, meeting.id, { publicView: true });
-                  await Share.share({
-                    message: `[${meeting.title || (meeting.recurring ? '정기 모임' : '모임')} ${meeting.date} ${meeting.time || ''}] 대진표\n${meetingLiveUrl(firebaseConfig.projectId, clubId, meeting.id)}`,
-                  });
-                } catch (e) { flash('링크를 만들지 못했습니다. 잠시 뒤 다시 해 주세요'); }
-              }}>🔗 대진표 웹 링크 보내기</Btn>
-              {isAdmin && meeting.publicView && (
-                <Pressable hitSlop={8} onPress={() => updateMeeting(clubId, meeting.id, { publicView: false })
-                  .then(() => flash('웹 공개를 껐습니다 — 보낸 링크로는 더 이상 볼 수 없습니다'))
-                  .catch(() => flash('바꾸지 못했습니다'))}>
-                  <Text style={{ fontSize: 12, color: C.sub, textDecorationLine: 'underline' }}>웹 공개 끄기</Text>
-                </Pressable>
+          {/* 외부 공개 링크(2027-01-02, 앱 주인) — 대회의 「외부 공개 링크」와 같은 카드·같은 웹 페이지(/live?c=&m=).
+             켜면 앱이 없는 사람도 브라우저로 대진표·결과를 본다(src/lib/meetingLive.js). 운영진만 켜고 끈다. */}
+          {isAdmin && matches.length > 0 && meeting && (
+            <Card style={{ marginBottom: S.md }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={F.bodyBold}>외부 공개 링크</Text>
+                  <Text style={{ fontSize: 11, color: C.faint, marginTop: 2, lineHeight: 16 }}>
+                    켜면 링크를 받은 누구나(앱 없이도) 대진표·결과를 봅니다. 결과를 넣으면 링크 화면이 30초 안에 저절로 바뀝니다(다시 보낼 필요 없음). 참가자 이름이 보이니 필요할 때만 켜세요.
+                  </Text>
+                </View>
+                <Chip tone={meeting.publicView ? 'green' : 'outline'}
+                  onPress={() => updateMeeting(clubId, meeting.id, { publicView: !meeting.publicView })
+                    .then(() => flash(meeting.publicView ? '외부 공개를 껐습니다' : '외부 공개를 켰습니다'))
+                    .catch(() => flash('바꾸지 못했습니다'))}>
+                  {meeting.publicView ? '켜짐' : '꺼짐'}
+                </Chip>
+              </View>
+              {meeting.publicView && (
+                <View style={{ marginTop: 10 }}>
+                  <Btn small tone="ghost" onPress={() => Share.share({
+                    message: `[${meeting.title || (meeting.recurring ? '정기 모임' : '모임')} ${meeting.date}] 대진표·실시간 결과\n${meetingLiveUrl(firebaseConfig.projectId, clubId, meeting.id)}`,
+                  }).catch(() => {})}>링크 보내기</Btn>
+                </View>
               )}
-            </View>
+            </Card>
           )}
 
           {view === 'grid' ? (
