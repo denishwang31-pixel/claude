@@ -38,6 +38,7 @@ import { GenderMark, genderCount } from './Mine';
 import { C, S, R, F } from '../lib/theme';
 import { todayYmd } from '../lib/today';
 import { RESTORE_KEEP_DAYS } from '../lib/restoreJob';
+import { recentTournaments, tournamentDraft } from '../lib/prefill';
 import { firebaseConfig } from '../../firebaseConfig';
 
 /** 외부 공개 보기 주소 — 앱이 없는 사람도 브라우저로 대진·순위를 본다(public/live.html) */
@@ -101,7 +102,7 @@ function BlueWhiteSwitch({ t, onSwitch }) {
 }
 
 /* ---------------- 대회 개설 ---------------- */
-function CreateTournament({ clubId, members, venues = [], onDone, flash }) {
+function CreateTournament({ clubId, members, venues = [], tournaments = [], onDone, flash }) {
   const [format, setFormat] = useState(TOURNAMENT_FORMAT.GROUP_BRACKET);
   /* 청백전 팀 수 — 2(청·백) 또는 3(청·백·홍). 3팀이면 팀 리그 엔진으로 고르게 돌린다 */
   const [bwCount, setBwCount] = useState(2);
@@ -133,6 +134,23 @@ function CreateTournament({ clubId, members, venues = [], onDone, flash }) {
   const [gName, setGName] = useState('');
   const [gClub, setGClub] = useState('');
   const [gGender, setGGender] = useState('M');
+  /* 이전 대회 불러오기(2027-01-02, 앱 주인) — 형식·정보·참가자·등급을 채운다. 날짜는 오늘, 대진·점수는 새로 */
+  const [loadOpen, setLoadOpen] = useState(false);
+  const pastList = useMemo(() => recentTournaments(tournaments), [tournaments]);
+  const loadFrom = (t) => {
+    const d = tournamentDraft(t, members);
+    if (!d) return;
+    if (d.format) setFormat(d.format);
+    setBwCount(d.bwCount); setName(d.name); setCourts(d.courts); setBusuLimit(d.busuLimit);
+    setStage(d.stage); setGroupCount(d.groupCount); setAdvance(d.advance); setEvents(d.events);
+    setPicked(d.picked); setGuests(d.guests); setTgrades(d.tgrades); setTgScheme(d.tgScheme);
+    setUseSkillGroups(d.useSkillGroups); setSkillGroups(null);
+    setDate(today());
+    setLoadOpen(false);
+    flash(d.dropped > 0
+      ? `불러왔습니다 — 지금 회원 명단에 없는 ${d.dropped}명은 뺐습니다. 날짜·대회명을 확인하세요`
+      : '이전 대회 내용을 채웠습니다 — 날짜·대회명을 확인하세요');
+  };
 
   const pickedList = members.filter((m) => picked[m.id]);
   /* 대회 등급을 매길 사람 — 고른 회원 + 외부 참가자(외부 참가자도 등급이 있어야 조를 고르게 짠다) */
@@ -354,6 +372,29 @@ function CreateTournament({ clubId, members, venues = [], onDone, flash }) {
 
   return (
     <View>
+      {pastList.length > 0 && (
+        <View style={{ marginBottom: S.md }}>
+          <Btn small tone="ghost" onPress={() => setLoadOpen(!loadOpen)}>
+            {loadOpen ? '이전 대회 닫기' : '📋 이전 대회 불러오기'}
+          </Btn>
+          {loadOpen && (
+            <Card style={{ marginTop: 8, paddingVertical: 2 }}>
+              {pastList.map((t, i) => (
+                <Touchable key={t.id} onPress={() => loadFrom(t)}
+                  style={{ paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderTopColor: C.border }}>
+                  <Text style={{ fontSize: 13, color: C.text }} numberOfLines={1}>
+                    {`${String(t.date || '').slice(5).replace('-', '/')} · ${t.name || '클럽대회'}`}
+                    <Text style={{ color: C.sub }}>
+                      {` · ${(TOURNAMENT_FORMATS.find((f) => f.key === t.format) || {}).label || ''} · ${(t.roster || []).length || (t.skillGroups || []).reduce((n, g) => n + (g.memberIds || []).length, 0)}명`}
+                    </Text>
+                  </Text>
+                </Touchable>
+              ))}
+            </Card>
+          )}
+        </View>
+      )}
+
       {/* 대회 형식 */}
       <SectionTitle hint="형식에 따라 다음 화면이 달라집니다.">대회 형식</SectionTitle>
       <Card style={{ paddingVertical: 6 }}>
@@ -922,7 +963,7 @@ export function Tournaments({
     return (
       <View>
         <Pressable onPress={() => setView('list')}><Text style={{ color: C.green2, fontSize: 13, marginBottom: 8 }}>‹ 목록으로</Text></Pressable>
-        <CreateTournament clubId={clubId} members={members} venues={venues} flash={flash}
+        <CreateTournament clubId={clubId} members={members} venues={venues} tournaments={tournaments} flash={flash}
           onDone={(id) => { if (id) { setOpenId(id); setView('detail'); } else setView('list'); }} />
       </View>
     );

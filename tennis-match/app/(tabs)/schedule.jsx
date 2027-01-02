@@ -43,6 +43,7 @@ import {
 } from '../../src/lib/rsvpLink';
 import { firebaseConfig } from '../../firebaseConfig';
 import { DateField, TimeField, Label } from '../../src/components/pickers';
+import { recentMeetings, meetingDraft, meetingLine } from '../../src/lib/prefill';
 import { VenuePicker } from '../../src/components/VenuePicker';
 import { Icon } from '../../src/components/Icon';
 import { AppButton, Fab, useOptionSheet } from '../../src/components/native';
@@ -109,6 +110,7 @@ export default function Schedule() {
   const [nd, setNd] = useState(null);
   const [open, setOpen] = useState(false);   // 등록 폼 펼침
   const [editing, setEditing] = useState(null);  // 수정 중인 모임
+  const [loadOpen, setLoadOpen] = useState(false);   // [이전 모임 불러오기] 목록 펼침
   const [expanded, setExpanded] = useState(null);   // 명단을 펼친 모임
   const [toast, setToast] = useState(null);
   const [settle, setSettle] = useState(null);   // [정산 만들기] 초안(meetingKind.settlementDraft)
@@ -481,6 +483,7 @@ export default function Schedule() {
   const newMeeting = () => {
     setEditing(null);
     setNd({ ...blank(), venueId: venueId || null });
+    setLoadOpen(false);
     setOpen(true);
   };
   /* 고를 것이 두 개뿐이라 목록 시트 대신 큰 카드 두 장을 한 화면에 */
@@ -1304,6 +1307,35 @@ export default function Schedule() {
               keyboardShouldPersistTaps="handled"
             >
               {!!nd && (<>
+                {/* 이전 모임 불러오기(2027-01-02, 앱 주인) — 예전 모임의 양식 칸을 채운다.
+                   날짜·참석·대진은 가져오지 않는다(src/lib/prefill.js). 새로 만들 때만 보인다. */}
+                {!editing && (() => {
+                  const past = recentMeetings(meetings);
+                  if (!past.length) return null;
+                  return (
+                    <View style={{ marginBottom: 14 }}>
+                      <Btn small tone="ghost" onPress={() => setLoadOpen(!loadOpen)}>
+                        {loadOpen ? '이전 모임 닫기' : '📋 이전 모임 불러오기'}
+                      </Btn>
+                      {loadOpen && (
+                        <View style={{ marginTop: 8, borderWidth: 1, borderColor: C.border, borderRadius: 12, overflow: 'hidden' }}>
+                          {past.map((mt, i) => (
+                            <Pressable key={mt.id} onPress={() => {
+                              setNd(meetingDraft(mt, blank(), venues));
+                              setLoadOpen(false);
+                              flash('이전 모임 내용을 채웠습니다 — 날짜를 고르고 바꿀 것만 고치세요');
+                            }} style={{ paddingVertical: 11, paddingHorizontal: 12, borderTopWidth: i ? 1 : 0, borderTopColor: C.border, backgroundColor: C.surface }}>
+                              <Text style={{ fontSize: 13, color: C.text }} numberOfLines={1}>
+                                {`${kindInfo(mt).icon || ''} ${meetingLine(mt, venues, Object.fromEntries(MEETING_KINDS.map((k) => [k.key, k.label])))}`.trim()}
+                              </Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  );
+                })()}
+
                 {/* 모임 종류 — 테니스가 아니면 면수·타임·점수는 숨긴다 */}
                 <Label>모임 종류</Label>
                 <View style={{ flexDirection: 'row', gap: 6, marginBottom: 12 }}>
