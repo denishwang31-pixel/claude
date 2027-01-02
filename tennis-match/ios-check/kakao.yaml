@@ -1,0 +1,22 @@
+# iOS 시뮬레이터 로그인 버튼 검사 — 카카오로 시작하기 (2027-01-02, TestFlight 빌드 2 로그인 중 종료)
+# 버튼을 누르고 로그인 창이 뜨는지, 앱이 꺼지지 않는지만 본다. 실제 계정으로 로그인하지 않는다.
+appId: com.donghyun.tennismatch
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "카카오로 시작하기"
+    timeout: 120000
+- takeScreenshot: kakao-1-login
+- tapOn: "카카오로 시작하기"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: kakao-2-after-tap
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - tapOn: "Continue"
+      - waitForAnimationToEnd:
+          timeout: 10000
+- takeScreenshot: kakao-3-login-window

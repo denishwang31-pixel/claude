@@ -1,0 +1,165 @@
+# 테니스매치 — iOS 시뮬레이터 로그인 버튼 검사 (배포 없음, 스토어 제출 없음)
+#
+# 왜 (2027-01-02)
+#   TestFlight 빌드 2 에서 카카오·네이버 로그인을 누르면 앱이 꺼졌다. 로그를 볼 iPhone 이 없고,
+#   EAS 빌드는 30분 굽고 TestFlight 로 받아야만 결과를 안다. 그래서 macOS 러너에서
+#     1) iOS 앱을 시뮬레이터용으로 실제로 빌드하고(패치한 Swift 가 컴파일되는지)
+#     2) 로그인 화면에서 카카오·네이버·애플 버튼을 눌러 로그인 창이 뜨는지, 앱이 꺼지는지 보고
+#     3) 꺼지면 충돌 보고서(.ips)를 남긴다.
+#   patched = patches/ 적용(빌드 3 과 같은 것), unpatched = 빌드 2 와 같은 것(원인 재현용).
+#   실제 계정으로 로그인하지 않는다 — 버튼을 누르고 창이 뜨는 데까지만.
+#
+# ⚠️ 키 값은 찍지 않는다. 시크릿은 빌드 환경변수로만 들어간다(app.config.js → extra).
+name: 테니스매치 iOS 로그인 검사
+
+on:
+  push:
+    paths:
+      - '.github/workflows/tennis-ios-check.yml'
+      - 'tennis-match/patches/**'
+      - 'tennis-match/ios-check/**'
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: tennis-match
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [patched, unpatched]
+    env:
+      GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+      GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.GOOGLE_ANDROID_CLIENT_ID }}
+      GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+      KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+      NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tennis-match/package-lock.json
+
+      - name: 도구 버전
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes | grep -i ios || true
+          for N in KAKAO_REST_KEY NAVER_CLIENT_ID GOOGLE_IOS_CLIENT_ID; do
+            if [ -n "${!N}" ]; then echo "$N: 있음"; else echo "$N: 없음"; fi
+          done
+
+      - run: npm ci
+
+      - name: 빌드 2 상태로 되돌리기 (unpatched)
+        if: matrix.variant == 'unpatched'
+        run: npx patch-package --reverse
+
+      - name: 패치 확인
+        run: |
+          grep -c courtPresentingWindow node_modules/expo-web-browser/ios/WebAuthSession.swift || true
+          grep -n "fatalError\|courtPresentingWindow()" node_modules/expo-apple-authentication/ios/AppleAuthenticationRequest.swift || true
+
+      - name: iOS 프로젝트 만들기
+        run: |
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+
+      - name: 시뮬레이터용 빌드 (Release)
+        run: |
+          cd ios
+          set -o pipefail
+          xcodebuild -workspace Court.xcworkspace -scheme Court -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build \
+            > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || { grep -n "error:" "$RUNNER_TEMP/xcodebuild.log" | head -40; tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          grep -n "warning:.*courtPresentingWindow\|error:" "$RUNNER_TEMP/xcodebuild.log" | head -20 || true
+          tail -3 "$RUNNER_TEMP/xcodebuild.log"
+          ls build/Build/Products/Release-iphonesimulator/
+
+      - name: 시뮬레이터 켜기 · 설치
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          best=None
+          for rt,devs in d.items():
+              if 'iOS' not in rt: continue
+              v=tuple(int(x) for x in rt.split('iOS-')[-1].split('-'))
+              for dv in devs:
+                  if dv['name'].startswith('iPhone') and (best is None or v>best[0]): best=(v,dv['udid'],dv['name'])
+          print(best[1]); print(best, file=sys.stderr)
+          ")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" ios/build/Build/Products/Release-iphonesimulator/Court.app
+          mkdir -p "$RUNNER_TEMP/out"
+
+      - name: Maestro 설치
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: 로그인 버튼 누르기 — 카카오 · 네이버 · 애플
+        run: |
+          RESULT=""
+          for P in kakao naver apple; do
+            BEFORE=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -ci court || true)
+            CODE=0
+            maestro --udid "$UDID" test "ios-check/$P.yaml" --test-output-dir "$RUNNER_TEMP/out/$P" > "$RUNNER_TEMP/out/$P.log" 2>&1 || CODE=$?
+            sleep 5
+            RUNNING=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -c "com.donghyun.tennismatch" || true)
+            AFTER=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -ci court || true)
+            echo "== $P: maestro=$CODE 앱실행중=$RUNNING 충돌보고서 ${BEFORE}→${AFTER}"
+            tail -15 "$RUNNER_TEMP/out/$P.log"
+            RESULT="$RESULT | $P maestro=$CODE running=$RUNNING crash=${BEFORE}->${AFTER}"
+            xcrun simctl terminate "$UDID" com.donghyun.tennismatch 2>/dev/null || true
+          done
+          echo "### ${{ matrix.variant }}: $RESULT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 충돌 보고서
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out/crash"
+          for f in ~/Library/Logs/DiagnosticReports/*; do
+            case "$(basename "$f")" in *[Cc]ourt*) cp "$f" "$RUNNER_TEMP/out/crash/";; esac
+          done
+          for f in "$RUNNER_TEMP"/out/crash/*; do
+            [ -f "$f" ] || continue
+            echo "=== $(basename "$f")"
+            python3 - "$f" <<'PY'
+          import json, sys
+          raw = open(sys.argv[1]).read()
+          parts = raw.split('\n', 1)
+          try:
+              j = json.loads(parts[1])
+          except Exception:
+              print(raw[:6000]); sys.exit()
+          ex = j.get('exception', {})
+          print('exception:', ex)
+          print('termination:', j.get('termination'))
+          for k in ('asi', 'lastExceptionBacktrace'):
+              if k in j: print(k, json.dumps(j[k])[:3000])
+          imgs = j.get('usedImages', [])
+          ft = j.get('faultingThread', 0)
+          th = j.get('threads', [])[ft] if j.get('threads') else {}
+          for fr in th.get('frames', [])[:40]:
+              img = imgs[fr.get('imageIndex', 0)].get('name', '?') if imgs else '?'
+              print(' ', img, fr.get('symbol', ''), fr.get('imageOffset', ''))
+          PY
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-check-${{ matrix.variant }}
+          path: ${{ runner.temp }}/out
+          retention-days: 7
