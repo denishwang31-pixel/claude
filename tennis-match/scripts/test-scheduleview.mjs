@@ -10,7 +10,7 @@
 import {
   monthKey, monthLabel, shiftMonth, MONTH_STEP, windowEnd, visibleMeetings,
   groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf, unassignedForMeeting,
-  AUDIENCE, meetingAudience, inAudience, allowsOutside,
+  AUDIENCE, meetingAudience, inAudience, allowsOutside, audienceVenueOf,
   rsvpBlockReason, rsvpSummary, rsvpGroups, nextRsvp, meetingTie,
   splitMine, splitByTie, groupByDate, groupByVenue, meetingSlot, duplicateMeetings, clashingDates,
 } from '../src/lib/scheduleView.js';
@@ -291,6 +291,13 @@ ok(canRsvpSelf(MEMBERS[3], { venueId: 'v1', audience: 'club' }), '미배정 회�
 ok(!canRsvpSelf(MEMBERS[3], { venueId: 'v1', audience: 'venue' }), '미배정 회원은 코트장 회원 모임엔 못 한다');
 eq('클럽 전체 모임은 배정 안내 없음', unassignedForMeeting(MEMBERS, { venueId: 'v1', audience: 'club' }), 0);
 eq('클럽 전체 모임은 내 코트/다른 코트 구분 없음', meetingTie(MEMBERS[1], { venueId: 'v1', audience: 'club' }, 2), 'plain');
+section('모집 대상 그룹 — 코트장과 따로 고른 그룹(audienceVenueId)');
+eq('그룹 대상 회식(코트장 없음)은 그 그룹 회원만',
+  membersForMeeting(MEMBERS, { kind: 'dinner', audience: 'venue', audienceVenueId: 'v1' }).map((m) => m.id), ['m1', 'm3']);
+eq('코트장 v2 모임이라도 그룹 v1 을 고르면 v1 회원',
+  membersForMeeting(MEMBERS, { venueId: 'v2', audience: 'venue', audienceVenueId: 'v1' }).map((m) => m.id), ['m1', 'm3']);
+ok(canRsvpSelf(MEMBERS[0], { venueId: 'v2', audience: 'venue', audienceVenueId: 'v1' }), 'v1 회원은 참석 체크');
+eq('그룹 없이 venue 면 클럽 전체', meetingAudience({ audience: 'venue' }), 'club');
 ok(allowsOutside({ audience: 'open' }) && !allowsOutside({ audience: 'club' }) && !allowsOutside({ venueId: 'v1' }), '외부 참가자는 외부 포함 모임에서만');
 {
   const g = rsvpGroups(MEMBERS, { audience: 'open', rsvp: { m1: 'yes' }, guests: [{ name: '외부1', ext: true }] });

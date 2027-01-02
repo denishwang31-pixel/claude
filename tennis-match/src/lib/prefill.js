@@ -12,7 +12,7 @@
 /** 같은 양식으로 보이는 것끼리 묶는 열쇠 — 매주 같은 정기 모임이 목록을 채우지 않게 */
 const meetingKey = (m) => [
   m.kind || 'tennis', String(m.title || '').trim(), m.venueId || '', String(m.place || '').trim(),
-  m.time || '', m.endTime || '', m.courts ?? '', m.rounds ?? '', m.audience || '',
+  m.time || '', m.endTime || '', m.courts ?? '', m.rounds ?? '', m.audience || '', m.audienceVenueId || '',
 ].join('|');
 
 /**
@@ -41,10 +41,13 @@ export function recentMeetings(meetings = [], limit = 15) {
  */
 export function meetingDraft(mt, base = {}, venues = []) {
   if (!mt) return { ...base };
-  const venueOk = !!mt.venueId && (venues || []).some((v) => v.id === mt.venueId);
+  const has = (id) => !!id && (venues || []).some((v) => v.id === id);
+  const venueOk = has(mt.venueId);
+  /* 모집 대상 그룹 — 따로 고른 그룹, 없으면 모임 코트장. 없어진 그룹이면 클럽 전체로 */
+  const groupId = mt.audienceVenueId || mt.venueId || null;
   const audience = mt.audience === 'club' || mt.audience === 'open'
     ? mt.audience
-    : (venueOk ? 'venue' : 'club');
+    : (has(groupId) ? 'venue' : 'club');
   const pick = (v, d) => (v === undefined || v === null || v === '' ? d : v);
   return {
     ...base,
@@ -61,6 +64,7 @@ export function meetingDraft(mt, base = {}, venues = []) {
     rounds: mt.rounds != null ? String(mt.rounds) : base.rounds,
     venueId: venueOk ? mt.venueId : null,
     audience,
+    audienceVenueId: audience === 'venue' ? groupId : null,
     surface: mt.surface || '',
     endScore: mt.endScore || base.endScore || 6,
     ranked: mt.ranked !== false,

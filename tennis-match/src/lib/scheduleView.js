@@ -129,24 +129,28 @@ export function belongsToVenue(member, venueId) {
 /* ---------- 모집 대상 (2027-01-02, 앱 주인) ----------
    모임을 만들 때 고른다. 참석 체크·투표 요청·카톡 링크·알림이 모두 이 값을 따른다.
      club  — 우리 클럽 전체(코트장과 상관없이 활동 회원 전원)
-     venue — 그 모임 코트장에 배정된 회원만(코트장을 고른 테니스 모임에서만)
+     venue — 한 그룹(코트장·시간대 그룹)에 배정된 회원만. 그룹은 audienceVenueId(2027-01-02 추가),
+             없으면 모임 코트장(venueId). 회식·일반 모임도 그룹 대상으로 만들 수 있다
      open  — 클럽 전체 + 외부 참가자(게스트)도 참석 명단에 넣을 수 있다
    예전 모임(값 없음)은 예전 규칙 그대로: 코트장이 있으면 venue, 없으면 club.
    ⚠️ 서버 사본: functions/rsvpAsk.js 의 inMeeting — 둘이 같은 판단을 해야 한다. */
 export const AUDIENCE = { CLUB: 'club', VENUE: 'venue', OPEN: 'open' };
 export const AUDIENCE_LABEL = { club: '우리 클럽 전체', venue: '코트장 회원', open: '외부 포함' };
 
+/** 모집 대상 그룹(코트장·시간대 그룹) id — 따로 고른 그룹, 없으면 모임 코트장 */
+export const audienceVenueOf = (meeting) => meeting?.audienceVenueId || meeting?.venueId || null;
+
 /** 이 모임의 모집 대상 — 'club' | 'venue' | 'open' */
 export function meetingAudience(meeting) {
   const a = meeting?.audience;
   if (a === AUDIENCE.CLUB || a === AUDIENCE.OPEN) return a;
-  return meeting?.venueId ? AUDIENCE.VENUE : AUDIENCE.CLUB;   // 'venue' 인데 코트장이 없으면 클럽 전체
+  return audienceVenueOf(meeting) ? AUDIENCE.VENUE : AUDIENCE.CLUB;   // 'venue' 인데 그룹이 없으면 클럽 전체
 }
 
 /** 이 회원이 이 모임의 모집 대상인가(활동 여부는 따로 본다) */
 export function inAudience(member, meeting) {
   if (meetingAudience(meeting) !== AUDIENCE.VENUE) return true;
-  return belongsToVenue(member, meeting.venueId);
+  return belongsToVenue(member, audienceVenueOf(meeting));
 }
 
 /** 외부 참가자를 더할 수 있는 모임인가 */
@@ -168,7 +172,7 @@ export function unassignedForMeeting(members, meeting) {
 export function membersForMeeting(members, meeting) {
   const active = (members || []).filter((m) => m && m.id && (!m.status || m.status === '활동'));
   if (meetingAudience(meeting) !== AUDIENCE.VENUE) return active;   // 클럽 전체 · 외부 포함
-  return active.filter((m) => belongsToVenue(m, meeting.venueId));
+  return active.filter((m) => belongsToVenue(m, audienceVenueOf(meeting)));
 }
 
 /**
@@ -410,6 +414,6 @@ export default {
   rsvpGroups,
   monthKey, monthLabel, shiftMonth, MONTH_STEP, windowEnd, visibleMeetings,
   groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf, unassignedForMeeting,
-  AUDIENCE, AUDIENCE_LABEL, meetingAudience, inAudience, allowsOutside,
+  AUDIENCE, AUDIENCE_LABEL, meetingAudience, inAudience, allowsOutside, audienceVenueOf,
   rsvpBlockReason, rsvpSummary,
 };

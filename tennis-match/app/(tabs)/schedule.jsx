@@ -26,7 +26,7 @@ import {
 } from '../../src/lib/rsvpAsk';
 import {
   visibleMeetings, groupByMonth, membersForMeeting, canRsvpSelf, meetingTie, unassignedForMeeting,
-  AUDIENCE, AUDIENCE_LABEL, meetingAudience, allowsOutside,
+  AUDIENCE, AUDIENCE_LABEL, meetingAudience, allowsOutside, audienceVenueOf,
   splitByTie, duplicateMeetings, clashingDates,
   rsvpBlockReason, rsvpSummary, rsvpGroups, nextRsvp, MONTH_STEP,
 } from '../../src/lib/scheduleView';
@@ -136,7 +136,8 @@ export default function Schedule() {
     courts: String(settings.courts),
     rounds: String(roundsFromSettings(settings)),
     venueId: null,
-    audience: AUDIENCE.CLUB,   // 모집 대상(2027-01-02) — 우리 클럽 전체 / 코트장 회원 / 외부 포함
+    audience: AUDIENCE.CLUB,   // 모집 대상(2027-01-02) — 우리 클럽 전체 / 그룹 / 외부 포함
+    audienceVenueId: null,     // 모집 대상이 그룹이면 그 그룹(코트장·시간대 그룹) id
     surface: '',
     endScore: 6,
     ranked: true,          // 랭킹 반영 여부
@@ -153,7 +154,7 @@ export default function Schedule() {
   ) || 40;
 
   const pickVenue = (v) => {
-    if (!v) return setNd({ ...nd, venueId: null, audience: nd.audience === AUDIENCE.VENUE ? AUDIENCE.CLUB : nd.audience });
+    if (!v) return setNd({ ...nd, venueId: null });
     setNd({
       ...nd, venueId: v.id, place: v.name,
       time: v.startTime, endTime: v.endTime,
@@ -162,6 +163,14 @@ export default function Schedule() {
   };
 
   const scopeIds = useMemo(() => scopeVenues.map((v) => v.id), [scopeVenues]);
+  /* 모집 대상에 보일 그룹 — 총괄 운영진은 전부, 나머지는 내가 속한(맡은) 그룹(scopeVenues).
+     수정 중인 모임이 범위 밖 그룹 대상이면 그 그룹도 넣어 둔다(고른 값이 안 보이면 안 된다). */
+  const audienceGroups = useMemo(() => {
+    const cur = nd?.audienceVenueId;
+    if (!cur || scopeVenues.some((v) => v.id === cur)) return scopeVenues;
+    const extra = venues.find((v) => v.id === cur);
+    return extra ? [...scopeVenues, extra] : scopeVenues;
+  }, [scopeVenues, venues, nd?.audienceVenueId]);
 
   /* 이번 달만 먼저 보여주고 [더보기]로 3개월씩 늘린다.
      예전에는 예정된 모임을 전부 그렸다. 일정이 100건 쌓이면 화면이
@@ -244,6 +253,8 @@ export default function Schedule() {
   const RSVP_OPTS = [[RSVP.YES, '참석'], [RSVP.NO, '불참']];
 
   const venueNameOf = (mt) => venues.find((v) => v.id === mt?.venueId)?.name || '';
+  /* 모집 대상 그룹 이름 — 코트장과 따로 고른 그룹이면 그 그룹 */
+  const audienceNameOf = (mt) => venues.find((v) => v.id === audienceVenueOf(mt))?.name || '';
 
   /* ---------- 참석 투표 요청 ----------
      아직 답하지 않은 사람에게만, 그리고 그 코트장 사람에게만 보낸다.
@@ -536,6 +547,7 @@ export default function Schedule() {
       rounds: String(mt.rounds ?? roundsFromSettings(settings)),
       venueId: mt.venueId || null,
       audience: meetingAudience(mt),
+      audienceVenueId: meetingAudience(mt) === AUDIENCE.VENUE ? audienceVenueOf(mt) : null,
       surface: mt.surface || '',
       endScore: mt.endScore || 6,
       ranked: mt.ranked !== false,
@@ -556,8 +568,9 @@ export default function Schedule() {
       costPerHead: Math.max(0, Math.round(Number(nd.costPerHead) || 0)),
       capacity: capOf({ capacity: nd.capacity }),
       ...(tennis ? {} : { ranked: false, venueId: null }),
-      /* 모집 대상 — 코트장이 없으면 '코트장 회원'은 고를 수 없다(클럽 전체로) */
-      audience: nd.audience === AUDIENCE.VENUE && !(tennis && nd.venueId) ? AUDIENCE.CLUB : (nd.audience || AUDIENCE.CLUB),
+      /* 모집 대상 — 그룹을 골랐으면 그 그룹 id 를 같이 저장한다(그룹 없이 'venue' 면 클럽 전체로) */
+      audience: nd.audience === AUDIENCE.VENUE && !nd.audienceVenueId ? AUDIENCE.CLUB : (nd.audience || AUDIENCE.CLUB),
+      audienceVenueId: nd.audience === AUDIENCE.VENUE && nd.audienceVenueId ? nd.audienceVenueId : null,
     };
   };
   const editPatch = () => ({
@@ -717,7 +730,7 @@ export default function Schedule() {
             const sum = rsvpSummary(members, mt);
             const mine = mt.rsvp?.[me];
             const canMine = canRsvpSelf(meVal, mt);
-            const blocked = rsvpBlockReason(meVal, mt, venueNameOf(mt));
+            const blocked = rsvpBlockReason(meVal, mt, audienceNameOf(mt));
             const isOpen = expanded === mt.id;
             /* 내 코트 / 다른 코트 구분 — 전체 일정에서 둘이 똑같이 보여 헷갈렸다(앱 주인).
                내 코트는 왼쪽 초록 띠, 다른 코트는 띠·그늘 없이 납작하게 + 이름표.
@@ -879,7 +892,7 @@ export default function Schedule() {
                       <View style={{ marginTop: 10, borderTopWidth: 1, borderTopColor: '#f5f5f4', paddingTop: 10 }}>
                         <Text style={{ fontSize: 10.5, color: C.faint, marginBottom: 4 }}>
                           대상 {sum.target}명 · {meetingAudience(mt) === AUDIENCE.VENUE
-                            ? `${venueNameOf(mt) || '코트장'} 회원`
+                            ? `${audienceNameOf(mt) || '그룹'} 회원`
                             : AUDIENCE_LABEL[meetingAudience(mt)]}
                         </Text>
                         {/* 코트장 모임의 대상은 그 코트장에 배정된 회원만(2026-12-31). 미배정 회원을
@@ -888,7 +901,7 @@ export default function Schedule() {
                           <View style={{ marginBottom: 8, padding: 10, borderRadius: 10, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a' }}>
                             <Text style={{ fontSize: 12, color: '#92400e', lineHeight: 17 }}>
                               {sum.target === 0
-                                ? `${venueNameOf(mt) || '이 코트장'}에 배정된 회원이 없어 참석 대상이 비어 있습니다.`
+                                ? `${audienceNameOf(mt) || '이 그룹'}에 배정된 회원이 없어 참석 대상이 비어 있습니다.`
                                 : `코트장 미배정 회원 ${unassignedForMeeting(members, mt)}명은 이 모임 대상에서 빠져 있습니다.`}
                               {isAdmin ? ' 회원 목록에서 코트장을 배정하거나, 모임 수정에서 모집 대상을 「우리 클럽 전체」로 바꿔 주세요.' : ' 운영진에게 코트장 배정을 요청해 주세요.'}
                             </Text>
@@ -1378,19 +1391,21 @@ export default function Schedule() {
                   <Label hint="참석 체크·투표 요청이 이 대상에게 갑니다">모집 대상</Label>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                     <Chip tone={nd.audience === AUDIENCE.CLUB || !nd.audience ? 'green' : 'outline'}
-                      onPress={() => setNd({ ...nd, audience: AUDIENCE.CLUB })}>우리 클럽 전체</Chip>
-                    {nd.kind === MKIND.TENNIS && !!nd.venueId && (
-                      <Chip tone={nd.audience === AUDIENCE.VENUE ? 'green' : 'outline'}
-                        onPress={() => setNd({ ...nd, audience: AUDIENCE.VENUE })}>
-                        {`${venues.find((v) => v.id === nd.venueId)?.name || '코트장'} 회원`}
+                      onPress={() => setNd({ ...nd, audience: AUDIENCE.CLUB, audienceVenueId: null })}>우리 클럽 전체</Chip>
+                    {/* 그룹(코트장·시간대 그룹) — 총괄 운영진은 모든 그룹, 나머지는 내가 속한(맡은) 그룹만.
+                       범위는 useClub.scopeVenues 와 같다. 수정 중인 모임의 그룹이 범위 밖이면 그것도 보인다. */}
+                    {audienceGroups.map((v) => (
+                      <Chip key={v.id} tone={nd.audience === AUDIENCE.VENUE && nd.audienceVenueId === v.id ? 'green' : 'outline'}
+                        onPress={() => setNd({ ...nd, audience: AUDIENCE.VENUE, audienceVenueId: v.id })}>
+                        {v.name}
                       </Chip>
-                    )}
+                    ))}
                     <Chip tone={nd.audience === AUDIENCE.OPEN ? 'green' : 'outline'}
-                      onPress={() => setNd({ ...nd, audience: AUDIENCE.OPEN })}>외부 포함</Chip>
+                      onPress={() => setNd({ ...nd, audience: AUDIENCE.OPEN, audienceVenueId: null })}>외부 포함</Chip>
                   </View>
                   <Text style={{ fontSize: 10.5, color: C.faint, marginTop: 5 }}>
                     {nd.audience === AUDIENCE.VENUE
-                      ? '그 코트장에 배정된 회원만 참석 체크 대상입니다. 배정이 안 된 회원은 빠집니다.'
+                      ? `${venues.find((v) => v.id === nd.audienceVenueId)?.name || '그 그룹'}에 배정된 회원만 참석 체크 대상입니다. 배정이 안 된 회원은 빠집니다.`
                       : nd.audience === AUDIENCE.OPEN
                         ? '클럽 회원 전원 + 외부 참가자. 외부 참가자는 모임 명단에서 운영진이 이름으로 추가합니다.'
                         : '코트장 배정과 상관없이 클럽 활동 회원 전원이 참석 체크 대상입니다.'}

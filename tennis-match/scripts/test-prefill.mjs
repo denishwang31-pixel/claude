@@ -27,6 +27,12 @@ eq(meetingDraft(weekly('2026-12-27'), base, venues).audience, 'venue', '예전 �
 const gone = meetingDraft(weekly('2026-12-27'), base, []);
 eq([gone.venueId, gone.audience, gone.place], [null, 'club', '코트A'], '없어진 코트장 → 코트장 빼고 클럽 전체, 장소 이름은 남김');
 eq(meetingDraft({ date: '2026-12-01', kind: 'dinner', title: '회식' }, base).time, '06:00', '빈 칸은 기본값');
+{
+  const g = meetingDraft({ date: '2026-12-01', kind: 'dinner', title: '회식', audience: 'venue', audienceVenueId: 'v1' }, base, venues);
+  eq([g.audience, g.audienceVenueId, g.venueId], ['venue', 'v1', null], '그룹 대상 회식 — 그룹은 남기고 코트장은 없음');
+  eq(meetingDraft(weekly('2026-12-27'), base, venues).audienceVenueId, 'v1', '예전 코트장 모임의 그룹 = 코트장');
+  eq(meetingDraft({ ...weekly('2026-12-27'), audience: 'club' }, base, venues).audienceVenueId, null, '클럽 전체면 그룹 없음');
+}
 eq(meetingLine(weekly('2026-12-27'), venues, { tennis: '테니스' }), '12/27 07:00 · 테니스 · 코트A', '목록 한 줄');
 
 console.log('[이전 대회 목록 · 양식]');

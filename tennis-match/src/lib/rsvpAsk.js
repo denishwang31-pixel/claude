@@ -195,7 +195,8 @@ export function inMeeting(m, meeting) {
   /* 모집 대상(2027-01-02) — 클럽 전체('club')·외부 포함('open')이면 전원. scheduleView.meetingAudience 와 같다 */
   const a = meeting && meeting.audience;
   if (a === 'club' || a === 'open') return true;
-  const vid = meeting && meeting.venueId;
+  /* 모집 대상 그룹 — 따로 고른 그룹(audienceVenueId), 없으면 모임 코트장. scheduleView.audienceVenueOf 와 같다 */
+  const vid = meeting && (meeting.audienceVenueId || meeting.venueId);
   if (!vid) return true;
   const ids = m && m.venueIds;
   return Array.isArray(ids) && ids.includes(vid);
