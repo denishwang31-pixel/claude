@@ -126,9 +126,35 @@ export function belongsToVenue(member, venueId) {
   return Array.isArray(ids) && ids.includes(venueId);
 }
 
+/* ---------- 모집 대상 (2027-01-02, 앱 주인) ----------
+   모임을 만들 때 고른다. 참석 체크·투표 요청·카톡 링크·알림이 모두 이 값을 따른다.
+     club  — 우리 클럽 전체(코트장과 상관없이 활동 회원 전원)
+     venue — 그 모임 코트장에 배정된 회원만(코트장을 고른 테니스 모임에서만)
+     open  — 클럽 전체 + 외부 참가자(게스트)도 참석 명단에 넣을 수 있다
+   예전 모임(값 없음)은 예전 규칙 그대로: 코트장이 있으면 venue, 없으면 club.
+   ⚠️ 서버 사본: functions/rsvpAsk.js 의 inMeeting — 둘이 같은 판단을 해야 한다. */
+export const AUDIENCE = { CLUB: 'club', VENUE: 'venue', OPEN: 'open' };
+export const AUDIENCE_LABEL = { club: '우리 클럽 전체', venue: '코트장 회원', open: '외부 포함' };
+
+/** 이 모임의 모집 대상 — 'club' | 'venue' | 'open' */
+export function meetingAudience(meeting) {
+  const a = meeting?.audience;
+  if (a === AUDIENCE.CLUB || a === AUDIENCE.OPEN) return a;
+  return meeting?.venueId ? AUDIENCE.VENUE : AUDIENCE.CLUB;   // 'venue' 인데 코트장이 없으면 클럽 전체
+}
+
+/** 이 회원이 이 모임의 모집 대상인가(활동 여부는 따로 본다) */
+export function inAudience(member, meeting) {
+  if (meetingAudience(meeting) !== AUDIENCE.VENUE) return true;
+  return belongsToVenue(member, meeting.venueId);
+}
+
+/** 외부 참가자를 더할 수 있는 모임인가 */
+export const allowsOutside = (meeting) => meetingAudience(meeting) === AUDIENCE.OPEN;
+
 /** 코트장 모임인데 그 코트장에 배정이 안 된 활동 회원 수 — 「배정이 필요합니다」 안내용 */
 export function unassignedForMeeting(members, meeting) {
-  if (!meeting?.venueId) return 0;
+  if (meetingAudience(meeting) !== AUDIENCE.VENUE) return 0;
   return (members || []).filter((m) => m && m.id && (!m.status || m.status === '활동')
     && !(Array.isArray(m.venueIds) && m.venueIds.length)).length;
 }
@@ -141,7 +167,7 @@ export function unassignedForMeeting(members, meeting) {
  */
 export function membersForMeeting(members, meeting) {
   const active = (members || []).filter((m) => m && m.id && (!m.status || m.status === '활동'));
-  if (!meeting?.venueId) return active;
+  if (meetingAudience(meeting) !== AUDIENCE.VENUE) return active;   // 클럽 전체 · 외부 포함
   return active.filter((m) => belongsToVenue(m, meeting.venueId));
 }
 
@@ -155,7 +181,7 @@ export function membersForMeeting(members, meeting) {
 export function canRsvpSelf(meVal, meeting) {
   if (!meVal || !meeting) return false;
   if (meeting.canceled) return false;
-  return belongsToVenue(meVal, meeting.venueId);
+  return inAudience(meVal, meeting);
 }
 
 /**
@@ -169,7 +195,7 @@ export function canRsvpSelf(meVal, meeting) {
 export function meetingTie(meVal, meeting, venueCount = 0) {
   if (!meeting || meeting.canceled || venueCount < 2) return 'plain';
   if (!meVal) return 'plain';                      // 내 정보를 아직 못 읽었으면 다 "다른 코트"로 보이면 안 된다
-  if (!meeting.venueId) return 'plain';            // 코트장 미지정 = 전체 모임
+  if (meetingAudience(meeting) !== AUDIENCE.VENUE) return 'plain';   // 클럽 전체·외부 포함 모임은 모두의 모임
   /* 아직 어느 코트장에도 배정 안 된 사람 — 내 코트/남의 코트를 가를 근거가 없다.
      모두 「다른 코트장」으로 접으면 일정이 통째로 숨는다. 구분 없이 보여 주고,
      참석 체크 자리에 배정 안내(rsvpBlockReason)를 띄운다. */
@@ -384,5 +410,6 @@ export default {
   rsvpGroups,
   monthKey, monthLabel, shiftMonth, MONTH_STEP, windowEnd, visibleMeetings,
   groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf, unassignedForMeeting,
+  AUDIENCE, AUDIENCE_LABEL, meetingAudience, inAudience, allowsOutside,
   rsvpBlockReason, rsvpSummary,
 };

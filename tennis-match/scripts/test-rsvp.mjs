@@ -153,6 +153,9 @@ eq('코트장 모임이면 그 코트장에 배정된 사람에게만(미배정 
 eq('배정된 사람이 없는 코트장이면 아무에게도 보내지 않는다(클럽 전체로 대신하지 않음)',
   app.pendingVoters(vm, { venueId: 'Z' }).map((m) => m.id), []);
 eq('코트장 없는 모임은 전원', app.pendingVoters(vm, {}).map((m) => m.id), ['v1', 'v2', 'v3', 'v4']);
+eq('모집 대상 클럽 전체면 코트장이 있어도 전원(2027-01-02)', app.pendingVoters(vm, { venueId: 'A', audience: 'club' }).map((m) => m.id), ['v1', 'v2', 'v3', 'v4']);
+eq('외부 포함도 클럽 회원 전원', app.pendingVoters(vm, { venueId: 'A', audience: 'open' }).map((m) => m.id), ['v1', 'v2', 'v3', 'v4']);
+eq('코트장 회원이면 그 코트장만', app.pendingVoters(vm, { venueId: 'A', audience: 'venue' }).map((m) => m.id), ['v1']);
 
 eq('응답 현황', app.askProgress(members, meeting), { total: 4, answered: 2, pending: 2 });
 eq('전원 응답', app.askProgress(

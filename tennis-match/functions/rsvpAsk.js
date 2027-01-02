@@ -183,6 +183,9 @@ function askTargetDates(cfg, nowYmd) {
 /** 이 모임의 대상인가 — 코트장이 정해진 모임이면 **그 코트장에 배정된 사람만**.
     배정 안 된 사람은 대상이 아니다(2026-12-31, 앱 scheduleView.belongsToVenue 와 같은 판단). */
 function inMeeting(m, meeting) {
+  /* 모집 대상(2027-01-02) — 클럽 전체('club')·외부 포함('open')이면 전원. scheduleView.meetingAudience 와 같다 */
+  const a = meeting && meeting.audience;
+  if (a === 'club' || a === 'open') return true;
   const vid = meeting && meeting.venueId;
   if (!vid) return true;
   const ids = m && m.venueIds;

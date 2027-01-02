@@ -26,6 +26,7 @@ import {
 } from '../../src/lib/rsvpAsk';
 import {
   visibleMeetings, groupByMonth, membersForMeeting, canRsvpSelf, meetingTie, unassignedForMeeting,
+  AUDIENCE, AUDIENCE_LABEL, meetingAudience, allowsOutside,
   splitByTie, duplicateMeetings, clashingDates,
   rsvpBlockReason, rsvpSummary, rsvpGroups, nextRsvp, MONTH_STEP,
 } from '../../src/lib/scheduleView';
@@ -133,6 +134,7 @@ export default function Schedule() {
     courts: String(settings.courts),
     rounds: String(roundsFromSettings(settings)),
     venueId: null,
+    audience: AUDIENCE.CLUB,   // 모집 대상(2027-01-02) — 우리 클럽 전체 / 코트장 회원 / 외부 포함
     surface: '',
     endScore: 6,
     ranked: true,          // 랭킹 반영 여부
@@ -149,7 +151,7 @@ export default function Schedule() {
   ) || 40;
 
   const pickVenue = (v) => {
-    if (!v) return setNd({ ...nd, venueId: null });
+    if (!v) return setNd({ ...nd, venueId: null, audience: nd.audience === AUDIENCE.VENUE ? AUDIENCE.CLUB : nd.audience });
     setNd({
       ...nd, venueId: v.id, place: v.name,
       time: v.startTime, endTime: v.endTime,
@@ -530,6 +532,7 @@ export default function Schedule() {
       courts: String(mt.courts ?? settings.courts),
       rounds: String(mt.rounds ?? roundsFromSettings(settings)),
       venueId: mt.venueId || null,
+      audience: meetingAudience(mt),
       surface: mt.surface || '',
       endScore: mt.endScore || 6,
       ranked: mt.ranked !== false,
@@ -550,6 +553,8 @@ export default function Schedule() {
       costPerHead: Math.max(0, Math.round(Number(nd.costPerHead) || 0)),
       capacity: capOf({ capacity: nd.capacity }),
       ...(tennis ? {} : { ranked: false, venueId: null }),
+      /* 모집 대상 — 코트장이 없으면 '코트장 회원'은 고를 수 없다(클럽 전체로) */
+      audience: nd.audience === AUDIENCE.VENUE && !(tennis && nd.venueId) ? AUDIENCE.CLUB : (nd.audience || AUDIENCE.CLUB),
     };
   };
   const editPatch = () => ({
@@ -870,18 +875,19 @@ export default function Schedule() {
                     {isOpen && (
                       <View style={{ marginTop: 10, borderTopWidth: 1, borderTopColor: '#f5f5f4', paddingTop: 10 }}>
                         <Text style={{ fontSize: 10.5, color: C.faint, marginBottom: 4 }}>
-                          대상 {sum.target}명
-                          {venueNameOf(mt) ? ` · ${venueNameOf(mt)} 소속` : ' · 전체'}
+                          대상 {sum.target}명 · {meetingAudience(mt) === AUDIENCE.VENUE
+                            ? `${venueNameOf(mt) || '코트장'} 회원`
+                            : AUDIENCE_LABEL[meetingAudience(mt)]}
                         </Text>
                         {/* 코트장 모임의 대상은 그 코트장에 배정된 회원만(2026-12-31). 미배정 회원을
                            클럽 전체로 대신 채우지 않는다 — 대신 배정이 필요하다고 알린다. */}
-                        {!!mt.venueId && (sum.target === 0 || unassignedForMeeting(members, mt) > 0) && (
+                        {meetingAudience(mt) === AUDIENCE.VENUE && (sum.target === 0 || unassignedForMeeting(members, mt) > 0) && (
                           <View style={{ marginBottom: 8, padding: 10, borderRadius: 10, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a' }}>
                             <Text style={{ fontSize: 12, color: '#92400e', lineHeight: 17 }}>
                               {sum.target === 0
                                 ? `${venueNameOf(mt) || '이 코트장'}에 배정된 회원이 없어 참석 대상이 비어 있습니다.`
                                 : `코트장 미배정 회원 ${unassignedForMeeting(members, mt)}명은 이 모임 대상에서 빠져 있습니다.`}
-                              {isAdmin ? ' 회원 목록에서 코트장 배정이 필요합니다.' : ' 운영진에게 코트장 배정을 요청해 주세요.'}
+                              {isAdmin ? ' 회원 목록에서 코트장을 배정하거나, 모임 수정에서 모집 대상을 「우리 클럽 전체」로 바꿔 주세요.' : ' 운영진에게 코트장 배정을 요청해 주세요.'}
                             </Text>
                           </View>
                         )}
@@ -900,6 +906,10 @@ export default function Schedule() {
                             </>
                           );
                         })()}
+
+                        {isAdmin && allowsOutside(mt) && (
+                          <OutsideGuests mt={mt} onSave={(guests, msg) => { updateMeeting(clubId, mt.id, { guests }); flash(msg); }} />
+                        )}
 
                         {isAdmin && (
                           /* 운영진 칸 — 위 명단(보기)과 섞이지 않게 회색 상자로 따로 묶는다 */
@@ -1331,6 +1341,30 @@ export default function Schedule() {
                   </View>
                 )}
 
+                {/* 모집 대상(2027-01-02, 앱 주인) — 참석 체크·투표 요청·카톡 링크·알림이 이 기준을 따른다 */}
+                <View style={{ marginBottom: 12 }}>
+                  <Label hint="참석 체크·투표 요청이 이 대상에게 갑니다">모집 대상</Label>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    <Chip tone={nd.audience === AUDIENCE.CLUB || !nd.audience ? 'green' : 'outline'}
+                      onPress={() => setNd({ ...nd, audience: AUDIENCE.CLUB })}>우리 클럽 전체</Chip>
+                    {nd.kind === MKIND.TENNIS && !!nd.venueId && (
+                      <Chip tone={nd.audience === AUDIENCE.VENUE ? 'green' : 'outline'}
+                        onPress={() => setNd({ ...nd, audience: AUDIENCE.VENUE })}>
+                        {`${venues.find((v) => v.id === nd.venueId)?.name || '코트장'} 회원`}
+                      </Chip>
+                    )}
+                    <Chip tone={nd.audience === AUDIENCE.OPEN ? 'green' : 'outline'}
+                      onPress={() => setNd({ ...nd, audience: AUDIENCE.OPEN })}>외부 포함</Chip>
+                  </View>
+                  <Text style={{ fontSize: 10.5, color: C.faint, marginTop: 5 }}>
+                    {nd.audience === AUDIENCE.VENUE
+                      ? '그 코트장에 배정된 회원만 참석 체크 대상입니다. 배정이 안 된 회원은 빠집니다.'
+                      : nd.audience === AUDIENCE.OPEN
+                        ? '클럽 회원 전원 + 외부 참가자. 외부 참가자는 모임 명단에서 운영진이 이름으로 추가합니다.'
+                        : '코트장 배정과 상관없이 클럽 활동 회원 전원이 참석 체크 대상입니다.'}
+                  </Text>
+                </View>
+
                 <Label>날짜</Label>
                 <DateField value={nd.date} onChange={(v) => setNd({ ...nd, date: v })} minDate={today()} />
 
@@ -1579,6 +1613,43 @@ export default function Schedule() {
           <Text style={{ color: '#fff', fontSize: 12.5, fontWeight: '600', textAlign: 'center' }}>{toast}</Text>
         </View>
       )}
+    </View>
+  );
+}
+
+/* 외부 참가자(게스트) — 모집 대상이 「외부 포함」인 모임에서 운영진이 이름으로 추가·삭제한다(2027-01-02).
+   게스트 모집 글로 확정된 사람(uid 있음)과 같은 guests 칸을 쓴다 — 대진·정원·인원 수에 그대로 들어간다. */
+function OutsideGuests({ mt, onSave }) {
+  const [name, setName] = useState('');
+  const [gender, setGender] = useState('M');
+  const list = mt.guests || [];
+  const add = () => {
+    const n = name.trim().slice(0, 20);
+    if (!n) return;
+    if (list.some((g) => String(g.name || '').trim() === n)) { onSave(list, `이미 「${n}」 외부 참가자가 있습니다`); return; }
+    onSave([...list, { name: n, gender, ext: true, id: `x_${Date.now().toString(36)}` }], `${n} 외부 참가자를 추가했습니다`);
+    setName('');
+  };
+  const remove = (g) => onSave(list.filter((x) => x !== g), `${g.name || '게스트'} 을(를) 명단에서 뺐습니다`);
+  return (
+    <View style={{ marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#bbf7d0' }}>
+      <Text style={{ fontSize: 13, fontWeight: '800', color: C.text, marginBottom: 6 }}>외부 참가자</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+        {list.length === 0 && <Text style={{ fontSize: 11.5, color: C.faint }}>아직 없습니다</Text>}
+        {list.map((g, i) => (
+          <Chip key={g.id || g.uid || `${g.name}-${i}`} tone="outline" onPress={g.uid ? undefined : () => remove(g)}>
+            {`${g.name || '게스트'}${g.gender === 'F' ? '(여)' : ''}${g.uid ? ' · 모집글' : ' ✕'}`}
+          </Chip>
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Field placeholder="이름" value={name} onChangeText={setName} />
+        </View>
+        <Chip tone={gender === 'M' ? 'green' : 'outline'} onPress={() => setGender('M')}>남</Chip>
+        <Chip tone={gender === 'F' ? 'green' : 'outline'} onPress={() => setGender('F')}>여</Chip>
+        <Btn small disabled={!name.trim()} onPress={add}>추가</Btn>
+      </View>
     </View>
   );
 }

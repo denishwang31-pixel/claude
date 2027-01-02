@@ -10,6 +10,7 @@
 import {
   monthKey, monthLabel, shiftMonth, MONTH_STEP, windowEnd, visibleMeetings,
   groupByMonth, belongsToVenue, membersForMeeting, canRsvpSelf, unassignedForMeeting,
+  AUDIENCE, meetingAudience, inAudience, allowsOutside,
   rsvpBlockReason, rsvpSummary, rsvpGroups, nextRsvp, meetingTie,
   splitMine, splitByTie, groupByDate, groupByVenue, meetingSlot, duplicateMeetings, clashingDates,
 } from '../src/lib/scheduleView.js';
@@ -274,6 +275,27 @@ section('같은 모임이 두 번 — 하나만 남기기 (앱 주인 제보: 10
   eq('이미 있는 날짜만 골라낸다', clashingDates(have, base, ['2026-10-04', '2026-10-11', '2026-10-18']), ['2026-10-11']);
   eq('취소된 모임 자리는 다시 만들 수 있다', clashingDates(have, base, ['2026-10-25']), []);
   eq('시간이 다르면 겹치지 않는다', clashingDates(have, { ...base, time: '08:00' }, ['2026-10-11']), []);
+}
+
+section('모집 대상 — 우리 클럽 전체 / 코트장 회원 / 외부 포함 (2027-01-02)');
+eq('예전 모임: 코트장 있으면 코트장 회원', meetingAudience({ venueId: 'v1' }), 'venue');
+eq('예전 모임: 코트장 없으면 클럽 전체', meetingAudience({}), 'club');
+eq('코트장 회원인데 코트장이 없으면 클럽 전체', meetingAudience({ audience: 'venue' }), 'club');
+eq('클럽 전체 모임은 코트장이 있어도 전원 대상',
+  membersForMeeting(MEMBERS, { venueId: 'v1', audience: 'club' }).map((m) => m.id), ['m1', 'm2', 'm3', 'm4', 'm5']);
+eq('외부 포함 모임도 클럽 회원은 전원 대상',
+  membersForMeeting(MEMBERS, { venueId: 'v1', audience: 'open' }).map((m) => m.id), ['m1', 'm2', 'm3', 'm4', 'm5']);
+eq('코트장 회원 모임은 그 코트장 배정 회원만',
+  membersForMeeting(MEMBERS, { venueId: 'v1', audience: 'venue' }).map((m) => m.id), ['m1', 'm3']);
+ok(canRsvpSelf(MEMBERS[3], { venueId: 'v1', audience: 'club' }), '미배정 회원도 클럽 전체 모임엔 참석 체크');
+ok(!canRsvpSelf(MEMBERS[3], { venueId: 'v1', audience: 'venue' }), '미배정 회원은 코트장 회원 모임엔 못 한다');
+eq('클럽 전체 모임은 배정 안내 없음', unassignedForMeeting(MEMBERS, { venueId: 'v1', audience: 'club' }), 0);
+eq('클럽 전체 모임은 내 코트/다른 코트 구분 없음', meetingTie(MEMBERS[1], { venueId: 'v1', audience: 'club' }, 2), 'plain');
+ok(allowsOutside({ audience: 'open' }) && !allowsOutside({ audience: 'club' }) && !allowsOutside({ venueId: 'v1' }), '외부 참가자는 외부 포함 모임에서만');
+{
+  const g = rsvpGroups(MEMBERS, { audience: 'open', rsvp: { m1: 'yes' }, guests: [{ name: '외부1', ext: true }] });
+  eq('외부 참가자는 참석 무리에 게스트로', [g.yes.map((x) => x.id), g.guests.map((x) => x.name)], [['m1'], ['외부1']]);
+  eq('현황에 외부 참가자 수가 들어간다', rsvpSummary(MEMBERS, { audience: 'open', rsvp: { m1: 'yes' }, guests: [{ name: '외부1' }] }).going, 2);
 }
 
 /* m4·m5 를 v1 에 배정한 명단 — 명단·요약 셈 검사용 */
