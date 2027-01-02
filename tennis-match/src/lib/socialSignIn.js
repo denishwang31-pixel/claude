@@ -54,16 +54,20 @@ const GOOGLE_DISCOVERY = {
  *          아무것도 띄우지 않는다.
  */
 export async function signInWithGoogle({ config = LIVE_SOCIAL_CONFIG, reauth = false } = {}) {
-  const clientId = String(config?.googleAndroidClientId || '').trim();
+  /* iOS 는 iOS 유형 클라이언트, 안드로이드는 안드로이드 유형 클라이언트(2027-01-02).
+     되돌아올 주소(<번들 ID>:/oauthredirect)는 둘 다 같다 — 구글이 iOS 클라이언트에도 번들 ID 주소를 받아 준다. */
+  let isIOS = false;
+  try { isIOS = (await import('react-native')).Platform?.OS === 'ios'; } catch (e) { isIOS = false; }
+  const clientId = String((isIOS ? config?.googleIosClientId : config?.googleAndroidClientId) || '').trim();
   if (!clientId) {
-    return { ok: false, error: '[G1] 구글 로그인 설정이 빠져 있습니다(안드로이드 클라이언트 ID).' };
+    return { ok: false, error: `[G1] 구글 로그인 설정이 빠져 있습니다(${isIOS ? 'iOS' : '안드로이드'} 클라이언트 ID).` };
   }
 
   /* ⚠️ 창을 띄우기 전에 잡는다. 이 실수로 그냥 진행하면 구글 서버에서
         `400 오류: invalid_request` 로 막히는데, 그 실패는 구글 화면에서
         끝나고 앱으로 돌아오지 않는다 — 앱이 이유를 말할 기회조차 없다.
         여기서 멈춰야 화면에 이유가 남는다. social.js 머리말 참고. */
-  if (googleClientMixup(config)) {
+  if (!isIOS && googleClientMixup(config)) {
     return {
       ok: false,
       error: '[G0] 구글 웹 클라이언트 ID 와 안드로이드 클라이언트 ID 가 같은 값입니다. 둘 중 하나가 잘못 들어갔습니다. 구글 클라우드의 「사용자 인증 정보」에서 유형이 Android 인 줄의 클라이언트 ID 를 GOOGLE_ANDROID_CLIENT_ID 에 넣어 주세요.',
@@ -162,7 +166,9 @@ export async function signInWithGoogle({ config = LIVE_SOCIAL_CONFIG, reauth = f
     if (/redirect_uri_mismatch/i.test(`${code} ${desc}`)) {
       return {
         ok: false,
-        error: `[G6] 구글에 등록된 주소와 맞지 않습니다. 구글 클라우드의 안드로이드 클라이언트에 패키지명과 SHA-1 이 제대로 들어갔는지 확인해 주세요.\n앱이 쓰는 주소: ${redirectUri}`,
+        error: `[G6] 구글에 등록된 주소와 맞지 않습니다. ${isIOS
+          ? '구글 클라우드의 iOS 클라이언트에 번들 ID 가 제대로 들어갔는지'
+          : '구글 클라우드의 안드로이드 클라이언트에 패키지명과 SHA-1 이 제대로 들어갔는지'} 확인해 주세요.\n앱이 쓰는 주소: ${redirectUri}`,
       };
     }
     return {

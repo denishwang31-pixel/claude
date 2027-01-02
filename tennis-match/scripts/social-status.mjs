@@ -38,6 +38,7 @@ const ENV_OF = {
   naverClientId: 'NAVER_CLIENT_ID',
   googleWebClientId: 'GOOGLE_WEB_CLIENT_ID',
   googleAndroidClientId: 'GOOGLE_ANDROID_CLIENT_ID',
+  googleIosClientId: 'GOOGLE_IOS_CLIENT_ID',
   appleServiceId: 'APPLE_SERVICE_ID',
 };
 

@@ -59,6 +59,7 @@ GitHub Secrets 에 아래 이름으로 넣는다. 이름이 한 글자라도 다
 |---|---|
 | `GOOGLE_WEB_CLIENT_ID` | Firebase 콘솔에서 Google 로그인을 켜면 자동 생성 |
 | `GOOGLE_ANDROID_CLIENT_ID` | Google Cloud → 사용자 인증 정보 → Android (SHA-1 필요) |
+| `GOOGLE_IOS_CLIENT_ID` | Google Cloud 의 iOS 유형 OAuth 클라이언트(번들 ID `com.donghyun.tennismatch`). 없으면 iOS 에 구글 버튼이 안 나온다(2027-01-02) |
 | `KAKAO_REST_KEY` | developers.kakao.com → 앱 키 (앱과 서버가 같이 쓴다) |
 | `KAKAO_CLIENT_SECRET` | 카카오 [보안] 에서 Client Secret 을 켰을 때만 (서버만) |
 | `NAVER_CLIENT_ID` | developers.naver.com (앱과 서버) |

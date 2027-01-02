@@ -31,7 +31,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b),
 const FULL = {
   kakaoRestKey: 'k-rest', kakaoNativeKey: 'k-native',
   naverClientId: 'n-id',
-  googleWebClientId: 'g-web', googleAndroidClientId: 'g-and',
+  googleWebClientId: 'g-web', googleAndroidClientId: 'g-and', googleIosClientId: 'g-ios',
   appleServiceId: 'a-svc',
 };
 
@@ -97,6 +97,28 @@ ok(!enabledProviders(FULL, 'android').includes(PROVIDERS.APPLE),
 ok(enabledProviders(FULL, 'ios').includes(PROVIDERS.APPLE),
   'iOS 목록에는 애플이 있다');
 
+console.log('[구글 — iOS 는 iOS 클라이언트 ID 로 (2027-01-02)]');
+ok(!providerReady(PROVIDERS.GOOGLE, { ...FULL, googleIosClientId: '' }, 'ios'), 'iOS 클라이언트 ID 가 없으면 iOS 에 구글 버튼을 안 그린다(안드로이드 ID 로 열면 구글이 400)');
+ok(providerReady(PROVIDERS.GOOGLE, { ...FULL, googleIosClientId: '' }, 'android'), '안드로이드는 iOS ID 없이도 된다');
+ok(providerReady(PROVIDERS.GOOGLE, { googleIosClientId: 'g-ios' }, 'ios'), 'iOS 는 iOS ID 만 있으면 된다');
+ok(!providerReady(PROVIDERS.GOOGLE, { googleIosClientId: 'g-ios' }, 'android'), '안드로이드는 iOS ID 로 안 된다');
+{
+  const sig = readFileSync(new URL('../src/lib/socialSignIn.js', import.meta.url), 'utf8');
+  ok(/isIOS \? config\?\.googleIosClientId : config\?\.googleAndroidClientId/.test(sig), '구글 창은 OS 에 맞는 클라이언트 ID 로 연다');
+}
+
+console.log('[iOS 로그인 창 — 창을 못 찾아 앱이 꺼지지 않게 (2027-01-02, TestFlight 빌드 2 로그인 중 종료)]');
+{
+  const u = (f) => new URL(`../${f}`, import.meta.url);
+  const pkg = JSON.parse(readFileSync(u('package.json'), 'utf8'));
+  ok(pkg.scripts?.postinstall === 'patch-package', '설치할 때 패치를 입힌다(postinstall)');
+  const pa = existsSync(u('patches/expo-apple-authentication+8.0.8.patch')) ? readFileSync(u('patches/expo-apple-authentication+8.0.8.patch'), 'utf8') : '';
+  const pw = existsSync(u('patches/expo-web-browser+15.0.11.patch')) ? readFileSync(u('patches/expo-web-browser+15.0.11.patch'), 'utf8') : '';
+  ok(/^-\s*fatalError\(/m.test(pa) && /courtPresentingWindow/.test(pa), '애플 로그인: 창이 없을 때 fatalError 를 없애고 전면 씬의 창을 쓴다');
+  ok(/^-.*UIApplication\.shared\.keyWindow \?\? ASPresentationAnchor/m.test(pw) && /courtPresentingWindow/.test(pw), '웹 로그인 창(카카오·네이버·구글): 전면 씬의 창을 쓴다');
+  ok(pkg.dependencies?.['expo-apple-authentication'] === '~8.0.8' && pkg.dependencies?.['expo-web-browser'] === '~15.0.11', '패치한 버전과 설치 버전이 같다(버전이 바뀌면 패치를 다시 만든다)');
+}
+
 console.log('[다 갖춰지면 순서대로 나온다]');
 eq(enabledProviders(FULL, 'ios'),
   [PROVIDERS.KAKAO, PROVIDERS.NAVER, PROVIDERS.GOOGLE, PROVIDERS.APPLE],
@@ -119,7 +141,7 @@ ok(/4\.8/.test(gap?.message || ''), '지침 번호를 문구에 담는다 — �
 ok(/반려/.test(gap?.message || ''), '결과("반려")를 분명히 말한다');
 
 ok(appleGap(FULL) === null, '애플까지 켜면 경고가 사라진다');
-ok(appleGap({ googleWebClientId: 'g', googleAndroidClientId: 'g2' }) !== null,
+ok(appleGap({ googleIosClientId: 'g3' }) !== null,
   '구글만 켜도 애플 의무는 생긴다 — 제3자 로그인이면 종류를 가리지 않는다');
 
 /* ⚠️ 이게 이 검사의 핵심이다. 안드로이드 전용 키만 있는 상태에서는

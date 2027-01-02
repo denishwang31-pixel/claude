@@ -1,0 +1,45 @@
+diff --git a/node_modules/expo-web-browser/ios/WebAuthSession.swift b/node_modules/expo-web-browser/ios/WebAuthSession.swift
+index 5d32d0c..f896eec 100644
+--- a/node_modules/expo-web-browser/ios/WebAuthSession.swift
++++ b/node_modules/expo-web-browser/ios/WebAuthSession.swift
+@@ -6,7 +6,7 @@ import AuthenticationServices
+ private class PresentationContextProvider: NSObject, ASWebAuthenticationPresentationContextProviding {
+   func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+     #if os(iOS)
+-    return UIApplication.shared.keyWindow ?? ASPresentationAnchor()
++    return courtPresentingWindow() ?? ASPresentationAnchor()
+     #else
+     return NSApp.mainWindow ?? ASPresentationAnchor()
+     #endif
+@@ -75,3 +75,18 @@ final internal class WebAuthSession {
+     authSession = nil
+   }
+ }
++
++/* Court 패치(2027-01-02): iOS 27 등 UIScene 환경에서 UIApplication.shared.keyWindow 가 nil 이 되어
++   로그인 창을 못 띄우거나 앱이 종료되던 문제. Expo SDK 58 의 수정(#46955, #50368)과 같은 방식으로
++   전면 씬의 창을 찾는다. */
++internal func courtPresentingWindow() -> UIWindow? {
++  let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
++  let ordered = scenes.filter { $0.activationState == .foregroundActive } + scenes.filter { $0.activationState != .foregroundActive }
++  for scene in ordered {
++    if let w = scene.windows.first(where: { $0.isKeyWindow }) { return w }
++  }
++  for scene in ordered {
++    if let w = scene.windows.first(where: { !$0.isHidden }) ?? scene.windows.first { return w }
++  }
++  return UIApplication.shared.keyWindow
++}
+diff --git a/node_modules/expo-web-browser/ios/WebBrowserSession.swift b/node_modules/expo-web-browser/ios/WebBrowserSession.swift
+index d3d2981..ed18c3b 100644
+--- a/node_modules/expo-web-browser/ios/WebBrowserSession.swift
++++ b/node_modules/expo-web-browser/ios/WebBrowserSession.swift
+@@ -30,7 +30,7 @@ internal class WebBrowserSession: NSObject, SFSafariViewControllerDelegate, UIAd
+   }
+ 
+   func open() {
+-    var currentViewController = UIApplication.shared.keyWindow?.rootViewController
++    var currentViewController = courtPresentingWindow()?.rootViewController
+     while currentViewController?.presentedViewController != nil {
+       currentViewController = currentViewController?.presentedViewController
+     }

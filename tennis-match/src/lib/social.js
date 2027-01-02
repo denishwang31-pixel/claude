@@ -127,6 +127,9 @@ export const REQUIREMENTS = {
   },
   [PROVIDERS.GOOGLE]: {
     keys: ['googleWebClientId', 'googleAndroidClientId'],
+    /* iOS 는 구글 클라우드의 **iOS 유형** 클라이언트(번들 ID com.donghyun.tennismatch)가 따로 있어야 한다(2027-01-02).
+       예전엔 iOS 에서도 안드로이드 클라이언트 ID 로 창을 열어, 구글이 400 으로 막았다. 값이 없으면 iOS 에 버튼을 안 그린다. */
+    platformKeys: { ios: ['googleIosClientId'] },
     needsServer: false,
     platforms: ['ios', 'android'],
   },
@@ -155,6 +158,7 @@ export const SOCIAL_CONFIG = {
   naverClientId: '',
   googleWebClientId: '',
   googleAndroidClientId: '',
+  googleIosClientId: '',
   appleServiceId: '',
 };
 
@@ -202,7 +206,8 @@ export function providerReady(provider, config = SOCIAL_CONFIG, platform = null)
   /* platform 을 안 주면 OS 를 따지지 않는다 — 설정 점검 화면처럼
      "키가 다 있는가"만 보고 싶은 자리가 있다. */
   if (platform && !req.platforms.includes(platform)) return false;
-  return req.keys.every((k) => filled(config?.[k]));
+  const keys = (platform && req.platformKeys?.[platform]) || req.keys;
+  return keys.every((k) => filled(config?.[k]));
 }
 
 /**

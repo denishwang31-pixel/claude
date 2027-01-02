@@ -57,7 +57,8 @@
     "test:profile": "node scripts/test-profile.mjs",
     "test:birthyear": "node scripts/test-birthyear.mjs",
     "test:openparse": "node scripts/test-openparse.mjs",
-    "test:groupleague": "node scripts/test-groupleague.mjs"
+    "test:groupleague": "node scripts/test-groupleague.mjs",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -100,7 +101,8 @@
   "devDependencies": {
     "@babel/core": "^7.24.0",
     "@firebase/rules-unit-testing": "^5.0.2",
-    "babel-preset-expo": "~54.0.12"
+    "babel-preset-expo": "~54.0.12",
+    "patch-package": "^8.0.1"
   },
   "private": true
 }
