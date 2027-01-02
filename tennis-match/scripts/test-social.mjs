@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { isAuthReturn, routeForIncoming } from '../src/lib/authReturn.js';
 import {
   PROVIDERS, PROVIDER_ORDER, PROVIDER_LABEL, PROVIDER_SHORT, PROVIDER_STYLE,
-  REQUIREMENTS, SOCIAL_CONFIG, iosAuthSessionSafe,
+  REQUIREMENTS, SOCIAL_CONFIG,
   configFromExtra, unknownKeys, googleErrorText,
   GOOGLE_SCOPES, googleRedirectUri, browserCandidates, isNoBrowserError, KNOWN_BROWSERS,
   providerReady, enabledProviders, missingFor, googleClientMixup,
@@ -117,20 +117,6 @@ console.log('[iOS 로그인 창 — 창을 못 찾아 앱이 꺼지지 않게 (2
   ok(/^-\s*fatalError\(/m.test(pa) && /courtPresentingWindow/.test(pa), '애플 로그인: 창이 없을 때 fatalError 를 없애고 전면 씬의 창을 쓴다');
   ok(/^-.*UIApplication\.shared\.keyWindow \?\? ASPresentationAnchor/m.test(pw) && /courtPresentingWindow/.test(pw), '웹 로그인 창(카카오·네이버·구글): 전면 씬의 창을 쓴다');
   ok(pkg.dependencies?.['expo-apple-authentication'] === '~8.0.8' && pkg.dependencies?.['expo-web-browser'] === '~15.0.11', '패치한 버전과 설치 버전이 같다(버전이 바뀌면 패치를 다시 만든다)');
-}
-
-console.log('[예전 iOS 빌드 — 로그인 창 모듈을 피한다 (빌드 2 종료 대응)]');
-{
-  const S = { iosAuthSessionSafe };
-  ok(S.iosAuthSessionSafe('3') && S.iosAuthSessionSafe(4), '빌드 3 부터는 로그인 창 모듈을 쓴다');
-  ok(!S.iosAuthSessionSafe('2') && !S.iosAuthSessionSafe('1'), '빌드 2 이하는 피한다');
-  ok(!S.iosAuthSessionSafe('') && !S.iosAuthSessionSafe(null), '빌드 번호를 못 읽으면 피한다');
-  const sig = readFileSync(new URL('../src/lib/socialSignIn.js', import.meta.url), 'utf8');
-  ok(/Platform\?\.OS === 'ios' && await iosOldBuild\(\)\) \{[\s\S]{0,200}Linking\.openURL\(url\)/.test(sig), '카카오·네이버: 예전 iOS 빌드는 Safari 로 연다');
-  ok(/if \(await iosOldBuild\(\)\) return \{ ok: false, error: `\[A11\]/.test(sig), '애플: 예전 iOS 빌드는 창을 열지 않고 안내');
-  ok(/if \(isIOS && await iosOldBuild\(\)\) return \{ ok: false, error: `\[G15\]/.test(sig), '구글: 예전 iOS 빌드는 창을 열지 않고 안내');
-  const lay = readFileSync(new URL('../app/_layout.jsx', import.meta.url), 'utf8');
-  ok(/handleLateSocialUrl\(url\)/.test(lay) && /checkPendingSocial\(\)/.test(lay), 'Safari 에서 돌아오면 앱 뿌리가 로그인을 마친다');
 }
 
 console.log('[다 갖춰지면 순서대로 나온다]');
