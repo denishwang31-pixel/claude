@@ -1,0 +1,22 @@
+# iOS 시뮬레이터 로그인 검사 — 구글로 시작하기 (GOOGLE_IOS_CLIENT_ID 가 있을 때만 버튼이 나온다)
+# 버튼이 없으면 건너뛴다. 있으면 iOS 로그인 동의 알림(Continue) → 구글 로그인 창까지 본다.
+appId: com.donghyun.tennismatch
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "카카오로 시작하기"
+    timeout: 120000
+- runFlow:
+    when:
+      visible: "구글로 시작하기"
+    commands:
+      - takeScreenshot: google-1-login
+      - tapOn: "구글로 시작하기"
+      - extendedWaitUntil:
+          visible: "Continue"
+          timeout: 20000
+      - tapOn: "Continue"
+      - waitForAnimationToEnd:
+          timeout: 15000
+      - takeScreenshot: google-3-login-window

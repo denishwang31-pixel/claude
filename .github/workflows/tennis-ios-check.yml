@@ -115,7 +115,7 @@ jobs:
       - name: 로그인 버튼 누르기 — 카카오 · 네이버 · 애플
         run: |
           RESULT=""; FAIL=""
-          for P in kakao naver apple; do
+          for P in kakao naver google apple; do
             BEFORE=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -ci court || true)
             CODE=0
             for TRY in 1 2 3; do
